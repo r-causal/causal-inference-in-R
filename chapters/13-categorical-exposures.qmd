@@ -9,7 +9,7 @@
 status("polishing")
 ```
 
-Categorical exposures are a natural extension of binary exposures: we are going from $K=2$ levels to $K=k$.
+Categorical exposures are a natural extension of binary exposures: we are going from $K = 2$ levels to $K = k$.
 Luckily, most of the work we have done for binary exposure IPW extends directly to categorical exposures.
 As opposed to continuous exposures, there are also finite values for the counterfactuals, making their causal assumptions more feasible for many causal questions.
 
@@ -28,7 +28,8 @@ To make causal inferences, we need to assume exchangeability, positivity, and co
 #| label: fig-po-flavors-table
 #| code-fold: true
 #| fig-cap: >
-#|   The complete set of potential outcomes for fifteen people eating one of three flavors of ice cream. Each person has an observed potential outcome for the flavor they actually ate (the filled point); the diamonds are the average of each column.
+#|   The complete set of potential outcomes for fifteen people eating one of three flavors of ice cream.
+#|   Each person has an observed potential outcome for the flavor they actually ate (the filled point); the diamonds are the average of each column.
 
 set.seed(2025)
 
@@ -114,13 +115,16 @@ For instance, if we calculate pairwise contrasts of each flavor, then exchangeab
 This is one of the challenges of multi-valued exposures: while our assumptions are the same, we've gone from expecting them to hold for one pair of potential outcomes in the binary case to three.
 We're more likely to encounter violations this way.
 Because of the curse of dimensionality, we are also more likely to encounter statistical issues, like stochastic positivity violations.
-But there is also good news: if we instead calculate, for instance, causal effects compared to a single reference, e.g. $Y(X=a) - Y(X=b)$ and $Y(X=a) - Y(X=c)$, we can have terrible violations of the causal assumptions in $Y(X=b) - Y(X=c)$ without affecting the validity of our results.
+But there is also good news: if we instead calculate, for instance, causal effects compared to a single reference, e.g. $Y(X = a) - Y(X = b)$ and $Y(X = a) - Y(X = c)$, we can have terrible violations of the causal assumptions in $Y(X = b) - Y(X = c)$ without affecting the validity of our results.
 
 ```{r}
 #| label: fig-po-flavors-contrasts
 #| code-fold: true
 #| fig-cap: >
-#|   Pairwise causal contrasts under the randomized flavor assignment. Each panel is restricted to the people who ate one of its two flavors. Filled points and diamonds are observed potential outcomes and their group averages; open points and diamonds are the opposing group's unobserved potential outcomes and their averages. Randomization makes the groups exchangeable, so within each column the two diamonds nearly coincide, up to small-sample noise, and the difference between the observed averages (the arrow) estimates the causal contrast.
+#|   Pairwise causal contrasts under the randomized flavor assignment.
+#|   Each panel is restricted to the people who ate one of its two flavors.
+#|   Filled points and diamonds are observed potential outcomes and their group averages; open points and diamonds are the opposing group's unobserved potential outcomes and their averages.
+#|   Randomization makes the groups exchangeable, so within each column the two diamonds nearly coincide, up to small-sample noise, and the difference between the observed averages (the arrow) estimates the causal contrast.
 #| fig-width: 8
 #| fig-height: 4.2
 
@@ -245,18 +249,18 @@ We just have more of them to pursue.
 All of the estimands we discussed in @sec-estimands generalize to categorical exposures.
 Let's start with the ATE.
 For the binary case, the ATE weights are $1/p_i$ for those who were exposed and $1/(1 - p_i)$ for those who were unexposed.
-Let's say that $X=0$ for the unexposed and $X=1$ for the exposed.
+Let's say that $X = 0$ for the unexposed and $X = 1$ for the exposed.
 Another way to express the weights is that an individual unit's weight is 1 over the probability of the exposure they actually received.
-If $P(X=x_i)$ is the probability of exposure level $X=x_i$ given the confounders, then the weight is $w_{ATE} = 1/P(X=x_i)$.
-For the exposed in this case, that is $1/P(X=1)$ and for the unexposed it is $1/p(P=0)$, which in the binary case can also be expressed as $P(X=0) = 1-P(X=1)$.
-Let's say $X$ has a third value it can take, $X=2$.
-For units with $X=2$, then $w_{ATE} = 1/p(X=2)$.
+If $P(X = x_i)$ is the probability of exposure level $X = x_i$ given the confounders, then the weight is $w_{ATE} = 1/P(X = x_i)$.
+For the exposed in this case, that is $1/P(X = 1)$ and for the unexposed it is $1/p(P = 0)$, which in the binary case can also be expressed as $P(X = 0) = 1 - P(X = 1)$.
+Let's say $X$ has a third value it can take, $X = 2$.
+For units with $X = 2$, then $w_{ATE} = 1/p(X = 2)$.
 So, the ATE weights for categorical exposures is exactly the same as the binary case.
-We simply have more values of $X=x$.
+We simply have more values of $X = x$.
 The formula presented in @sec-estimands generalizes as:
 
 $$
-w_{ATE} = \frac{1}{P(X=x)}
+  w_{ATE} = \frac{1}{P(X = x)}
 $$
 
 Let's continue an example with a categorical exposure that can take three values.
@@ -265,7 +269,7 @@ How the ATE weights behave is similar to how they do for the binary case: they l
 It doesn't matter which of the other levels they look like: they are upweighted based on their lower probability for the exposure they actually received.
 In our three-level example, the three probablities sum to 1.
 For units of observation that recieved A, if their probability of receiving A is 0.1, then their other two probabilities (their probability of B and their probability of C) sum to 0.9, but it doesn't matter how (e.g. a probability of 0.45 for each is the same as a probability of 0.2 for one and 0.7 for another).
-Their weight only depends on $P(X=A) = 0.1$ and is $1 / 0.1 = 10$.
+Their weight only depends on $P(X = A) = 0.1$ and is $1 / 0.1 = 10$.
 Like in the binary case, this is a measure of surpsise: given the confounders, they seem like they should have gotten another exposure, but they didn't.
 They got A.
 So, they may be a good proxy for those who look like them but got B or C.
@@ -278,7 +282,11 @@ Because categorical exposures are more prone to positivity violations, we often 
 #| label: fig-ate-weights-triangle
 #| code-fold: true
 #| fig-cap: >
-#|   The ATE weights for each level of a three-level exposure over the propensity triangle. Every point of the triangle is one propensity vector for the three exposure levels; the corners are certainty and the edges are where some level's propensity reaches 0. A unit at level $k$ receives weight $1 / p_k$, so each panel is nearly flat over most of the triangle and explodes along its own level's zero edge and nowhere else. The contour lines mark equal weights and bunch toward each level's zero edge as the weights explode. The fill is on a log scale and capped at 100 for display; the true weights are unbounded.
+#|   The ATE weights for each level of a three-level exposure over the propensity triangle.
+#|   Every point of the triangle is one propensity vector for the three exposure levels; the corners are certainty and the edges are where some level's propensity reaches 0.
+#|   A unit at level $k$ receives weight $1 / p_k$, so each panel is nearly flat over most of the triangle and explodes along its own level's zero edge and nowhere else.
+#|   The contour lines mark equal weights and bunch toward each level's zero edge as the weights explode.
+#|   The fill is on a log scale and capped at 100 for display; the true weights are unbounded.
 #| fig-width: 8
 #| fig-height: 3.4
 
@@ -362,7 +370,7 @@ weights_long |>
 ```
 
 As with the binary case, ATE weights target the entire population.
-When we ask about $Y(X=a) - Y(X=c)$, we are setting *everyone* to $X=c$ and *everyone* to $X=a, then comparing the results.
+When we ask about $Y(X = a) - Y(X = c)$, we are setting *everyone* to $X = c$ and *everyone* to $X=a, then comparing the results.
 As opposed to the binary case, we can ask about more *types* of interventions than just "treated" and "untreated".
 When $X$ can be $K$ levels, we have at least $K$ interventions we can make.
 The estimand specifies both the intervention we are making and the population we are targeting.
@@ -370,11 +378,11 @@ If we are making all pairwise contrasts, then we need the causal assumptions to 
 
 Like binary exposures, though, we are not limited to targeting the entire population.
 We can target other populations via the tilting function, $h()$.
-For binary exposures, the tilting function was $h(p_i)$, where $p_i$ was the propensity score, or $P(X=exposed)$.
-For categorical exposures, this generalizes to $h(P(X=x))$.
+For binary exposures, the tilting function was $h(p_i)$, where $p_i$ was the propensity score, or $P(X = exposed)$.
+For categorical exposures, this generalizes to $h(P(X = x))$.
 
 $$
-w_{target} = \frac{h(P(X=x))}{P(X=x)}
+  w_{target} = \frac{h(P(X = x))}{P(X = x)}
 $$
 
 The tilting functions for the categorical-version of the estimands we discussed in @sec-estimands are below, where $x$ is the exposure level a unit actually received [@TODO-cite].
@@ -403,7 +411,7 @@ The binary versions from @sec-estimands are the special case $K = 2$.
   - Yes, by 1
 - - **ATO**
   - Overlap population
-  - $\left(\sum_k 1 / P(X = k)\right)^{-1}$
+  - $\left( \sum_k 1 / P(X = k) \right)^{-1}$
   - $\frac{1 / P(X = x)}{\sum_k 1 / P(X = k)}$
   - Yes, by 1
 :::
@@ -413,7 +421,7 @@ Let's consider the tilting function for the ATO.
 In the binary case, the ATO's tilting function followed a curve, smoothly downweighting the function as it approached the tails, with a peak at 0.5.
 For a binary case, a propensity score of 0.5 represents complete equipoise: both treatment arms are equally possible.
 In the categorical case, complete equipoise is similarly when the probabilities of all levels are exactly equal.
-Let's consider the $K=3$ case again.
+Let's consider the $K = 3$ case again.
 A unit who has a predicted probability of 1/3 for all three levels is at three-way equipoise.
 The ATO's tilt function is maximized there.
 As the vector of probabilties move outward from the center, they are smoothly downweighted (@fig-ato-triangle).
@@ -424,7 +432,9 @@ Instead of a curve, we have a smooth surface forming a dome.
 #| code-fold: true
 #| message: false
 #| fig-cap: >
-#|   The ATO tilting function over the propensity triangle, as a flat map with contours (left) and as a surface (right). The tilt is largest at three-way equipoise in the center and declines smoothly to zero at every edge and corner. Observations in regions of the triangle with poor positivity therefore contribute systematically less to the overlap population.
+#|   The ATO tilting function over the propensity triangle, as a flat map with contours (left) and as a surface (right).
+#|   The tilt is largest at three-way equipoise in the center and declines smoothly to zero at every edge and corner.
+#|   Observations in regions of the triangle with poor positivity therefore contribute systematically less to the overlap population.
 #| fig-width: 8
 #| fig-height: 4.2
 
@@ -516,8 +526,8 @@ The ATM is similar to the but has sharper edges: it looks more like a creased te
 
 The ATT deserves some special attention here.
 In the binary case, we considered the ATT and the ATC/ATU.
-The ATT had a tilting function $p$ (the propensity score), and the ATU had a tilting function $1-p$.
-Of course, this is similar to the denominator of the categorical ATE weights: these two tilting functions could be expressed as $P(X=x)$.
+The ATT had a tilting function $p$ (the propensity score), and the ATU had a tilting function $1 - p$.
+Of course, this is similar to the denominator of the categorical ATE weights: these two tilting functions could be expressed as $P(X = x)$.
 In that sense, the are the same tilting function with a different input for $x$.
 This is exactly the generalization of these two estimands for categorical exposures.
 Usually, we still call this the ATT and clarify which group we are considering the "treatment" group.
@@ -531,7 +541,10 @@ This is, of course, exactly the behavior of the ATT and ATU weights in the binar
 #| label: fig-tilt-triangle-menu
 #| code-fold: true
 #| fig-cap: >
-#|   All four tilting functions over the propensity triangle, each scaled to its own maximum. The ATE never downweights, which is exactly its problem; it is constant, so it draws no contour lines at all. The ATT tilts toward its focal corner; the ATM is a creased tent; the ATO is a smooth dome. The edges go dark for every estimand but the ATE.
+#|   All four tilting functions over the propensity triangle, each scaled to its own maximum.
+#|   The ATE never downweights, which is exactly its problem; it is constant, so it draws no contour lines at all.
+#|   The ATT tilts toward its focal corner; the ATM is a creased tent; the ATO is a smooth dome.
+#|   The edges go dark for every estimand but the ATE.
 #| fig-width: 8
 #| fig-height: 2.4
 
@@ -584,7 +597,11 @@ The behavior of each weight is thus the same for categorical exposures.
 #| label: fig-weight-triangle-menu
 #| code-fold: true
 #| fig-cap: >
-#|   The weights for every level under each estimand, on a shared diverging log scale centered at 1: blue regions are downweighted, red regions are upweighted, and the scale is capped at 100 for display. The contour lines mark equal weights. The ATE and the nonfocal ATT weights saturate along the zero edges. The focal level's ATT weight is exactly 1 everywhere, so its panel has no contours to draw. The ATM and ATO weights show no red at all: they are bounded by 1, so no single observation can dominate the analysis.
+#|   The weights for every level under each estimand, on a shared diverging log scale centered at 1: blue regions are downweighted, red regions are upweighted, and the scale is capped at 100 for display.
+#|   The contour lines mark equal weights.
+#|   The ATE and the nonfocal ATT weights saturate along the zero edges.
+#|   The focal level's ATT weight is exactly 1 everywhere, so its panel has no contours to draw.
+#|   The ATM and ATO weights show no red at all: they are bounded by 1, so no single observation can dominate the analysis.
 #| fig-width: 8
 #| fig-height: 6.5
 
@@ -642,7 +659,9 @@ Summer, for instance, has primarily regular ticket days, while peak days cluster
 ```{r}
 #| label: fig-season-month
 #| fig-cap: >
-#|   The share of days in each ticket season by month for all of 2018. Peak days cluster in March and April, late May through early July, and the holidays in November and December. Value days are concentrated in January, February, and September, and the summer is almost entirely regular season.
+#|   The share of days in each ticket season by month for all of 2018.
+#|   Peak days cluster in March and April, late May through early July, and the holidays in November and December.
+#|   Value days are concentrated in January, February, and September, and the summer is almost entirely regular season.
 #| code-fold: true
 
 library(tidyverse)
@@ -712,7 +731,8 @@ Value days are often the weekdays near a weekend holiday.
 ```{r}
 #| label: fig-holiday-proximity
 #| fig-cap: >
-#|   The cumulative share of days by distance to the nearest holiday, by ticket season. Peak days sit close to holidays, regular days are the farthest from them, and value days fall in between, since they are the quiet weekdays near a holiday rather than the weeks far from one.
+#|   The cumulative share of days by distance to the nearest holiday, by ticket season.
+#|   Peak days sit close to holidays, regular days are the farthest from them, and value days fall in between, since they are the quiet weekdays near a holiday rather than the weeks far from one.
 
 wait_times |>
   ggplot(aes(holiday_proximity, color = park_ticket_season)) +
@@ -727,7 +747,9 @@ wait_times |>
 ```{r}
 #| label: fig-wait-season-month
 #| fig-cap: >
-#|   The mean posted wait at 8 am by ticket season within each month, with point size showing the number of days. Peak days post longer waits than the other seasons in nearly every month where they coexist, so the season difference is not a summer-versus-winter pattern. Several months have only a few peak or value days.
+#|   The mean posted wait at 8 am by ticket season within each month, with point size showing the number of days.
+#|   Peak days post longer waits than the other seasons in nearly every month where they coexist, so the season difference is not a summer-versus-winter pattern.
+#|   Several months have only a few peak or value days.
 
 wait_times |>
   mutate(month = month(park_date, label = TRUE)) |>
@@ -760,7 +782,9 @@ For this analysis, let's assume the reverse: that Extra Magic Mornings precedes 
 #| message: false
 #| warning: false
 #| fig-cap: >
-#|   Proposed DAG for the relationship between ticket season and the average posted wait time at 8 am. This is @fig-dag-magic with the roles rearranged: ticket season is now the exposure, Extra Magic Morning is a mediator, since the park schedules the extra hours in light of the season, and days to the nearest holiday joins the confounders. The park sets the ticket season in light of the same drivers that shape posted waits: when the park closes, historic high temperature, and how close the day is to a holiday.
+#|   Proposed DAG for the relationship between ticket season and the average posted wait time at 8 am.
+#|   This is @fig-dag-magic with the roles rearranged: ticket season is now the exposure, Extra Magic Morning is a mediator, since the park schedules the extra hours in light of the season, and days to the nearest holiday joins the confounders.
+#|   The park sets the ticket season in light of the same drivers that shape posted waits: when the park closes, historic high temperature, and how close the day is to a holiday.
 
 library(ggdag)
 library(ggokabeito)
@@ -941,7 +965,9 @@ bal_season
 ```{r}
 #| label: fig-bal-season
 #| fig-cap: >
-#|   Balance for ticket season across the categorical weighting schemes: standardized mean differences and Kolmogorov-Smirnov statistics for each covariate within the regular and value contrasts (each versus the peak season), plus the overall multivariate energy distance. Every scheme improves the overall energy distance, and the largest gains are for park close time in the value contrast, where the observed SMD is above 2. The improvement is not uniform: the stabilized ATE weights make temperature worse in both contrasts and barely move holiday proximity in the value contrast, another sign of the strain the peak season puts on the weights.
+#|   Balance for ticket season across the categorical weighting schemes: standardized mean differences and Kolmogorov-Smirnov statistics for each covariate within the regular and value contrasts (each versus the peak season), plus the overall multivariate energy distance.
+#|   Every scheme improves the overall energy distance, and the largest gains are for park close time in the value contrast, where the observed SMD is above 2.
+#|   The improvement is not uniform: the stabilized ATE weights make temperature worse in both contrasts and barely move holiday proximity in the value contrast, another sign of the strain the peak season puts on the weights.
 
 plot_balance(bal_season)
 ```
@@ -949,7 +975,9 @@ plot_balance(bal_season)
 ```{r}
 #| label: fig-mirror-temp-season
 #| fig-cap: >
-#|   Mirrored density plots of historic high temperature by ticket season, unweighted (left) and under the stabilized categorical ATE weights (right). Each panel compares one season (top) against the peak season (bottom). The weights spread the peak-season temperature distribution toward the cooler days common in the rest of the year, and the spike near 63 degrees is a single cool peak day carrying a very large weight; the hottest days remain sparse during peak season.
+#|   Mirrored density plots of historic high temperature by ticket season, unweighted (left) and under the stabilized categorical ATE weights (right).
+#|   Each panel compares one season (top) against the peak season (bottom).
+#|   The weights spread the peak-season temperature distribution toward the cooler days common in the rest of the year, and the spike near 63 degrees is a single cool peak day carrying a very large weight; the hottest days remain sparse during peak season.
 
 plot_mirror_distributions(
   wait_times,
@@ -973,7 +1001,8 @@ ess_season
 ```{r}
 #| label: fig-ess-season
 #| fig-cap: >
-#|   Effective sample size by ticket season under each categorical weighting scheme, as a percentage of the observed days in that season. The stabilized ATE weights keep about 12% of the peak season's effective size, while the overlap (ATO) weights retain a bit under half of it.
+#|   Effective sample size by ticket season under each categorical weighting scheme, as a percentage of the observed days in that season.
+#|   The stabilized ATE weights keep about 12% of the peak season's effective size, while the overlap (ATO) weights retain a bit under half of it.
 
 plot_ess(ess_season)
 ```
@@ -1010,7 +1039,10 @@ n_trimmed <- sum(is_unit_trimmed(trimmed_season))
 #| label: fig-confounders-season
 #| fig-height: 7
 #| fig-cap: >
-#|   The three confounders across 2018 for the days in the analysis, colored by ticket season: park close time, historic high temperature, and days to the nearest holiday. Close time tracks the season tightly: peak days almost always close at 23 or 24, and the 18-hour closes fall almost entirely between late August and December, with a single peak day among them. Temperature is a smooth annual curve that peak days sample at both ends. Holiday proximity is a sawtooth whose troughs are where the peak days sit.
+#|   The three confounders across 2018 for the days in the analysis, colored by ticket season: park close time, historic high temperature, and days to the nearest holiday.
+#|   Close time tracks the season tightly: peak days almost always close at 23 or 24, and the 18-hour closes fall almost entirely between late August and December, with a single peak day among them.
+#|   Temperature is a smooth annual curve that peak days sample at both ends.
+#|   Holiday proximity is a sawtooth whose troughs are where the peak days sit.
 
 library(patchwork)
 
@@ -1107,7 +1139,9 @@ bal_att
 ```{r}
 #| label: fig-bal-att
 #| fig-cap: >
-#|   Balance for the ATT weights with peak as the focal level, comparing the propensity-based ATT weights with the energy and characteristic function distance balancing weights: standardized mean differences and Kolmogorov-Smirnov statistics for each covariate in the regular and value contrasts (each versus the peak season), plus the overall energy distance. In the regular contrast every scheme closes the large gaps in park close time and holiday proximity, and the balancing weights also remove the propensity ATT weights' overshoot on temperature. No scheme fixes the value contrast: park close time keeps a standardized mean difference near 1 and a KS statistic above 0.5, a limit set by positivity rather than by the weights.
+#|   Balance for the ATT weights with peak as the focal level, comparing the propensity-based ATT weights with the energy and characteristic function distance balancing weights: standardized mean differences and Kolmogorov-Smirnov statistics for each covariate in the regular and value contrasts (each versus the peak season), plus the overall energy distance.
+#|   In the regular contrast every scheme closes the large gaps in park close time and holiday proximity, and the balancing weights also remove the propensity ATT weights' overshoot on temperature.
+#|   No scheme fixes the value contrast: park close time keeps a standardized mean difference near 1 and a KS statistic above 0.5, a limit set by positivity rather than by the weights.
 
 plot_balance(bal_att)
 ```
@@ -1128,7 +1162,9 @@ ess_att
 ```{r}
 #| label: fig-ess-att
 #| fig-cap: >
-#|   Effective sample size by ticket season under the ATT weighting schemes with peak as the focal level, as a percentage of the observed days in that season. The peak season keeps every day by construction. The regular and value seasons are reweighted to resemble peak days, and the closer the balance a scheme achieves, the fewer effective days it keeps: about 26% and 37% of the regular and value seasons under the propensity ATT weights, and between 4% and 17% under the two balancing schemes.
+#|   Effective sample size by ticket season under the ATT weighting schemes with peak as the focal level, as a percentage of the observed days in that season.
+#|   The peak season keeps every day by construction.
+#|   The regular and value seasons are reweighted to resemble peak days, and the closer the balance a scheme achieves, the fewer effective days it keeps: about 26% and 37% of the regular and value seasons under the propensity ATT weights, and between 4% and 17% under the two balancing schemes.
 
 plot_ess(ess_att)
 ```
@@ -1301,7 +1337,10 @@ season_effects <- bind_rows(
 #| label: tbl-cat-weights-effects
 #| code-fold: true
 #| tbl-cap: >
-#|   The effect of ticket season on the average posted wait at 8 am, in minutes, for the two contrasts against the peak season under four weighting schemes. The three ATT (peak) rows target the same population with different weights, and the ATO row targets the days that could have been any season. The IPW rows come from `ipw()`, whose 95% confidence intervals account for the estimated propensity scores through M-estimation. The energy and characteristic function distance rows use t-based 95% confidence intervals from the same 1,000 bootstrap replicates, with the balancing weights re-solved on each resample; their estimate is the mean of the bootstrap replicates, so it can differ slightly from the point estimate of the weighted outcome model.
+#|   The effect of ticket season on the average posted wait at 8 am, in minutes, for the two contrasts against the peak season under four weighting schemes.
+#|   The three ATT (peak) rows target the same population with different weights, and the ATO row targets the days that could have been any season.
+#|   The IPW rows come from `ipw()`, whose 95% confidence intervals account for the estimated propensity scores through M-estimation.
+#|   The energy and characteristic function distance rows use t-based 95% confidence intervals from the same 1,000 bootstrap replicates, with the balancing weights re-solved on each resample; their estimate is the mean of the bootstrap replicates, so it can differ slightly from the point estimate of the weighted outcome model.
 
 season_effects |>
   gt::gt(groupname_col = "contrast") |>
@@ -1327,7 +1366,9 @@ season_effects |>
 #| code-fold: true
 #| fig-height: 4.5
 #| fig-cap: >
-#|   The estimates in @tbl-cat-weights-effects as points with 95% confidence intervals, one panel per contrast against the peak season. The three ATT (peak) schemes agree for the regular contrast, while the balancing weights put the value contrast closer to zero than the IPW weights do, with much wider bootstrap intervals. The ATO estimates are closer to zero than the IPW ATT estimates, and both cfd intervals cross zero.
+#|   The estimates in @tbl-cat-weights-effects as points with 95% confidence intervals, one panel per contrast against the peak season.
+#|   The three ATT (peak) schemes agree for the regular contrast, while the balancing weights put the value contrast closer to zero than the IPW weights do, with much wider bootstrap intervals.
+#|   The ATO estimates are closer to zero than the IPW ATT estimates, and both cfd intervals cross zero.
 
 season_effects |>
   mutate(
