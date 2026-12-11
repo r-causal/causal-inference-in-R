@@ -1,6 +1,9 @@
 options(
   tidyverse.quiet = TRUE,
+  causalgenerics.quiet = TRUE,
   propensity.quiet = TRUE,
+  balancing.quiet = TRUE,
+  positively.quiet = TRUE,
   tipr.verbose = FALSE,
   htmltools.dir.version = FALSE,
   width = 55,
@@ -31,15 +34,11 @@ theme_dag <- function() {
 }
 
 geom_dag_label_repel <- function(..., seed = 10) {
-  ggdag_geom_dag_label_repel(
+  ggdag::geom_dag_label_repel2(
     aes(x, y, label = label),
-    box.padding = 3.5,
     inherit.aes = FALSE,
-    max.overlaps = Inf,
     family = getOption("book.base_family"),
     seed = seed,
-    label.size = NA,
-    label.padding = 0.1,
     size = getOption("book.base_size") / 3,
     ...
   )
