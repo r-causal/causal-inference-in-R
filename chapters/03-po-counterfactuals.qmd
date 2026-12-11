@@ -345,7 +345,7 @@ prepare_plot_data <- function(
   transform_exposure = identity,
   id_assignment = TRUE
 ) {
-  if (id_assignment && !"id" %in% names(data)) {
+  if (id_assignment && "id" %notin% names(data)) {
     data <- data |> mutate(id = row_number())
   }
   data |>
