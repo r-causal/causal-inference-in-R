@@ -1,0 +1,1351 @@
+# Categorical exposures {#sec-categorical-exposures}
+
+{{< include 00-setup.qmd >}}
+
+```{r}
+#| echo: false
+
+# TODO: remove when first edition complete
+status("polishing")
+```
+
+Categorical exposures are a natural extension of binary exposures: we are going from $K=2$ levels to $K=k$.
+Luckily, most of the work we have done for binary exposure IPW extends directly to categorical exposures.
+As opposed to continuous exposures, there are also finite values for the counterfactuals, making their causal assumptions more feasible for many causal questions.
+
+Let's first consider the potential outcomes and estimand perspectives, then discuss another applied example.
+
+## Potential outcomes for categorical exposures
+
+In @sec-counterfactuals, we considered two potential outcomes: $happiness(vanilla)$ and $happiness(chocolate)$.
+Categorical potential outcomes extend directly.
+Let's add in strawberry ice cream.
+We now have $happiness(strawberry)$ (@fig-po-flavors-table).
+As before, each individual has a potential outcome for each flavor, and only one of those potential outcomes is observed.
+To make causal inferences, we need to assume exchangeability, positivity, and consistency in order to imbue statistical analyses with a causal interpretation.
+
+```{r}
+#| label: fig-po-flavors-table
+#| code-fold: true
+#| fig-cap: >
+#|   The complete set of potential outcomes for fifteen people eating one of three flavors of ice cream. Each person has an observed potential outcome for the flavor they actually ate (the filled point); the diamonds are the average of each column.
+
+set.seed(2025)
+
+flavors <- c("vanilla", "chocolate", "strawberry")
+
+n_people <- 15
+
+# sweet tooth raises the chocolate potential outcome
+po_data <- tibble(
+  id = 1:n_people,
+  baseline = rnorm(n_people, 6, 1.2),
+  sweet_tooth = runif(n_people),
+  y_vanilla = baseline + rnorm(n_people, 0, 0.3),
+  y_chocolate = baseline +
+    0.8 +
+    3 * (sweet_tooth - 0.5) +
+    rnorm(n_people, 0, 0.3),
+  y_strawberry = baseline - 0.4 + rnorm(n_people, 0, 0.3),
+  flavor_random = sample(rep(flavors, length.out = n_people))
+)
+
+po_long <- po_data |>
+  pivot_longer(
+    starts_with("y_"),
+    names_to = "flavor",
+    names_prefix = "y_",
+    values_to = "happiness"
+  ) |>
+  mutate(flavor = factor(flavor, levels = flavors))
+
+po_means <- po_long |>
+  summarize(happiness = mean(happiness), .by = flavor)
+
+po_table <- po_long |>
+  mutate(
+    observed = if_else(flavor == flavor_random, "observed", "unobserved"),
+    po_label = fct_inorder(str_c("y(", flavor, ")"))
+  )
+
+po_avgs <- po_table |>
+  summarize(happiness = mean(happiness), .by = po_label) |>
+  mutate(y_id = 0)
+
+ggplot(po_table, aes(happiness, id)) +
+  geom_point(
+    aes(fill = observed, color = observed, shape = observed),
+    size = 3,
+    alpha = 0.8
+  ) +
+  geom_point(
+    data = po_avgs,
+    aes(happiness, y_id),
+    shape = 23,
+    size = 4,
+    fill = "grey50",
+    color = "grey50",
+    inherit.aes = FALSE
+  ) +
+  facet_wrap(~po_label, nrow = 1) +
+  scale_shape_manual(values = c(observed = 19, unobserved = 21), name = NULL) +
+  scale_color_manual(
+    values = c(observed = "#E69F00", unobserved = "#56B4E9"),
+    name = NULL
+  ) +
+  scale_fill_manual(
+    values = c(observed = "#E69F00", unobserved = "white"),
+    name = NULL
+  ) +
+  scale_y_continuous(
+    breaks = 0:15,
+    labels = c(expression(bold("Avg")), 1:15)
+  ) +
+  labs(x = "happiness", y = NULL) +
+  theme(
+    panel.border = element_rect(color = "grey40", fill = NA, linewidth = 0.8)
+  )
+```
+
+As before, we can only do causal inference via the causal assumptions for *averages*, not individual causal effects, since individual potential outcomes are only partially observable.
+Since we have more potential outcomes than the binary case, however, there are more causal effects that we can calculate.
+The causal assumptions need to hold for any set of potential outcomes we want to estimate.
+For instance, if we calculate pairwise contrasts of each flavor, then exchangeability, positivity, and consistency need to hold for all of the pairs.
+This is one of the challenges of multi-valued exposures: while our assumptions are the same, we've gone from expecting them to hold for one pair of potential outcomes in the binary case to three.
+We're more likely to encounter violations this way.
+Because of the curse of dimensionality, we are also more likely to encounter statistical issues, like stochastic positivity violations.
+But there is also good news: if we instead calculate, for instance, causal effects compared to a single reference, e.g. $Y(X=a) - Y(X=b)$ and $Y(X=a) - Y(X=c)$, we can have terrible violations of the causal assumptions in $Y(X=b) - Y(X=c)$ without affecting the validity of our results.
+
+```{r}
+#| label: fig-po-flavors-contrasts
+#| code-fold: true
+#| fig-cap: >
+#|   Pairwise causal contrasts under the randomized flavor assignment. Each panel is restricted to the people who ate one of its two flavors. Filled points and diamonds are observed potential outcomes and their group averages; open points and diamonds are the opposing group's unobserved potential outcomes and their averages. Randomization makes the groups exchangeable, so within each column the two diamonds nearly coincide, up to small-sample noise, and the difference between the observed averages (the arrow) estimates the causal contrast.
+#| fig-width: 8
+#| fig-height: 4.2
+
+contrasts_df <- tribble(
+  ~contrast                  , ~target      , ~reference  ,
+  "chocolate vs. vanilla"    , "chocolate"  , "vanilla"   ,
+  "strawberry vs. vanilla"   , "strawberry" , "vanilla"   ,
+  "strawberry vs. chocolate" , "strawberry" , "chocolate"
+) |>
+  mutate(contrast = fct_inorder(contrast))
+
+pairwise_po <- crossing(contrasts_df, po_long) |>
+  filter(flavor == target | flavor == reference) |>
+  filter(flavor_random == target | flavor_random == reference) |>
+  mutate(observed = if_else(flavor == flavor_random, "observed", "unobserved"))
+
+pair_avgs <- pairwise_po |>
+  summarize(happiness = mean(happiness), .by = c(contrast, flavor, observed))
+
+obs_means <- pair_avgs |>
+  filter(observed == "observed") |>
+  select(contrast, flavor, happiness)
+
+contrast_means <- contrasts_df |>
+  left_join(obs_means, by = c("contrast", "target" = "flavor")) |>
+  rename(target_mean = happiness) |>
+  left_join(obs_means, by = c("contrast", "reference" = "flavor")) |>
+  rename(reference_mean = happiness) |>
+  mutate(
+    # a fixed band above the tallest potential outcome keeps the labels
+    # clear of the points and diamonds in every panel
+    label_y = max(pairwise_po$happiness) + 0.7,
+    label = str_c(
+      "E[Y(",
+      target,
+      ")] - E[Y(",
+      reference,
+      ")] = ",
+      scales::number(
+        target_mean - reference_mean,
+        accuracy = 0.1,
+        style_positive = "plus"
+      )
+    )
+  )
+
+ggplot(pairwise_po, aes(flavor, happiness)) +
+  geom_jitter(
+    aes(color = observed, fill = observed, shape = observed),
+    width = 0.06,
+    alpha = 0.8,
+    size = 2
+  ) +
+  geom_hline(
+    data = contrast_means,
+    aes(yintercept = reference_mean),
+    linetype = "dotted",
+    color = "grey60"
+  ) +
+  geom_point(
+    data = filter(pair_avgs, observed == "observed"),
+    shape = 23,
+    size = 4,
+    fill = "#E69F00",
+    color = "#E69F00",
+    position = position_nudge(x = -0.18)
+  ) +
+  geom_point(
+    data = filter(pair_avgs, observed == "unobserved"),
+    shape = 23,
+    size = 4,
+    fill = "white",
+    color = "#56B4E9",
+    position = position_nudge(x = 0.18)
+  ) +
+  geom_segment(
+    data = contrast_means,
+    aes(x = target, xend = target, y = reference_mean, yend = target_mean),
+    arrow = arrow(length = unit(0.15, "cm"), type = "closed"),
+    color = "grey40"
+  ) +
+  geom_label(
+    data = contrast_means,
+    aes(x = 1.5, y = label_y, label = label),
+    color = "grey40",
+    size = 2.8,
+    linewidth = NA
+  ) +
+  scale_shape_manual(values = c(observed = 19, unobserved = 21), name = NULL) +
+  scale_color_manual(
+    values = c(observed = "#E69F00", unobserved = "#56B4E9"),
+    name = NULL
+  ) +
+  scale_fill_manual(
+    values = c(observed = "#E69F00", unobserved = "white"),
+    name = NULL
+  ) +
+  facet_wrap(~contrast, scales = "free_x") +
+  labs(x = NULL, y = "happiness")
+```
+
+The techniques we have presented for exchangeability, poositivity, and consistency in @sec-assump are the same for categorical exposures.
+We just have more of them to pursue.
+
+::: {.list-table}
+- - Assumption
+  - Approach
+- - **Exchangeability**
+  - Identify the correct adjustment set via DAGs
+- - **Positivity (Structural)**
+  - Identify structural positivity violations via elibility and exclusion criteria.
+- - **Positivity (Stochastic)**
+  - Identify regions of sparse data within combinations of the exposure and the confounders.
+- - **Consistency (Well-defined exposure)**
+  - Identify if the levels of the categorical exposure are not the only versions of treatment and if any other treatment values affect the potential outcomes.
+- - **Consistency (Interference)**
+  - Identify if the one unit of observation's exposure impacts the potential outcomes of another unit of observation
+:::
+
+## Estimands for categorical exposures
+
+All of the estimands we discussed in @sec-estimands generalize to categorical exposures.
+Let's start with the ATE.
+For the binary case, the ATE weights are $1/p_i$ for those who were exposed and $1/(1 - p_i)$ for those who were unexposed.
+Let's say that $X=0$ for the unexposed and $X=1$ for the exposed.
+Another way to express the weights is that an individual unit's weight is 1 over the probability of the exposure they actually received.
+If $P(X=x_i)$ is the probability of exposure level $X=x_i$ given the confounders, then the weight is $w_{ATE} = 1/P(X=x_i)$.
+For the exposed in this case, that is $1/P(X=1)$ and for the unexposed it is $1/p(P=0)$, which in the binary case can also be expressed as $P(X=0) = 1-P(X=1)$.
+Let's say $X$ has a third value it can take, $X=2$.
+For units with $X=2$, then $w_{ATE} = 1/p(X=2)$.
+So, the ATE weights for categorical exposures is exactly the same as the binary case.
+We simply have more values of $X=x$.
+The formula presented in @sec-estimands generalizes as:
+
+$$
+w_{ATE} = \frac{1}{P(X=x)}
+$$
+
+Let's continue an example with a categorical exposure that can take three values.
+In that case, we have a triangle: a vector of probabilities, one for each level.
+How the ATE weights behave is similar to how they do for the binary case: they less a unit is predicted to receieve the value of the exposure they actually recieved, the higher their weight (@fig-ate-weights-triangle).
+It doesn't matter which of the other levels they look like: they are upweighted based on their lower probability for the exposure they actually received.
+In our three-level example, the three probablities sum to 1.
+For units of observation that recieved A, if their probability of receiving A is 0.1, then their other two probabilities (their probability of B and their probability of C) sum to 0.9, but it doesn't matter how (e.g. a probability of 0.45 for each is the same as a probability of 0.2 for one and 0.7 for another).
+Their weight only depends on $P(X=A) = 0.1$ and is $1 / 0.1 = 10$.
+Like in the binary case, this is a measure of surpsise: given the confounders, they seem like they should have gotten another exposure, but they didn't.
+They got A.
+So, they may be a good proxy for those who look like them but got B or C.
+
+As with the binary case, ATE weights for categorical exposures are unbounded in the positive direction.
+In @fig-ate-weights-triangle, we cap the weights at 100, but they can go much higher.
+Because categorical exposures are more prone to positivity violations, we often see ATE weights with extreme values.
+
+```{r}
+#| label: fig-ate-weights-triangle
+#| code-fold: true
+#| fig-cap: >
+#|   The ATE weights for each level of a three-level exposure over the propensity triangle. Every point of the triangle is one propensity vector for the three exposure levels; the corners are certainty and the edges are where some level's propensity reaches 0. A unit at level $k$ receives weight $1 / p_k$, so each panel is nearly flat over most of the triangle and explodes along its own level's zero edge and nowhere else. The contour lines mark equal weights and bunch toward each level's zero edge as the weights explode. The fill is on a log scale and capped at 100 for display; the true weights are unbounded.
+#| fig-width: 8
+#| fig-height: 3.4
+
+side_height <- sqrt(3) / 2
+
+triangle_grid <- expand_grid(
+  x = seq(0, 1, by = 0.0025),
+  y = seq(0, side_height, by = 0.0025)
+) |>
+  mutate(
+    p_c = y / side_height,
+    p_b = x - y / sqrt(3),
+    p_a = 1 - p_b - p_c
+  ) |>
+  filter(p_a > 0, p_b > 0, p_c > 0) |>
+  mutate(ato = 1 / (1 / p_a + 1 / p_b + 1 / p_c))
+
+vertex_labels <- tibble(
+  x = c(-0.03, 1.03, 0.5),
+  y = c(-0.03, -0.03, side_height + 0.05),
+  label = c("A", "B", "C")
+)
+
+weights_long <- triangle_grid |>
+  mutate(
+    ate = 1,
+    att = p_c,
+    atm = pmin(p_a, p_b, p_c)
+  ) |>
+  pivot_longer(
+    c(ate, att, atm, ato),
+    names_to = "estimand",
+    values_to = "tilt"
+  ) |>
+  mutate(
+    A = tilt / p_a,
+    B = tilt / p_b,
+    C = tilt / p_c
+  ) |>
+  pivot_longer(c(A, B, C), names_to = "level", values_to = "weight") |>
+  mutate(
+    estimand = factor(
+      estimand,
+      levels = c("ate", "att", "atm", "ato"),
+      labels = c("ATE", "ATT (C focal)", "ATM", "ATO")
+    ),
+    level = str_c("weights (level ", level, ")")
+  )
+
+weights_long |>
+  filter(estimand == "ATE") |>
+  ggplot(aes(x, y)) +
+  geom_raster(aes(fill = weight)) +
+  geom_contour(
+    aes(z = weight),
+    color = "white",
+    linewidth = 0.3,
+    breaks = c(2, 5, 10, 25, 50, 100)
+  ) +
+  geom_text(
+    data = vertex_labels,
+    aes(label = label),
+    fontface = "bold",
+    size = 3,
+    color = "grey30"
+  ) +
+  facet_wrap(~level) +
+  scale_fill_viridis_c(
+    name = "weight",
+    trans = "log10",
+    limits = c(1, 100),
+    breaks = c(1, 10, 100),
+    oob = scales::squish
+  ) +
+  coord_fixed(clip = "off") +
+  theme_void() +
+  theme(
+    plot.margin = margin(10, 10, 10, 10),
+    panel.spacing = unit(1.2, "lines")
+  )
+```
+
+As with the binary case, ATE weights target the entire population.
+When we ask about $Y(X=a) - Y(X=c)$, we are setting *everyone* to $X=c$ and *everyone* to $X=a, then comparing the results.
+As opposed to the binary case, we can ask about more *types* of interventions than just "treated" and "untreated".
+When $X$ can be $K$ levels, we have at least $K$ interventions we can make.
+The estimand specifies both the intervention we are making and the population we are targeting.
+If we are making all pairwise contrasts, then we need the causal assumptions to hold for all pairs of interventions for the entire population.
+
+Like binary exposures, though, we are not limited to targeting the entire population.
+We can target other populations via the tilting function, $h()$.
+For binary exposures, the tilting function was $h(p_i)$, where $p_i$ was the propensity score, or $P(X=exposed)$.
+For categorical exposures, this generalizes to $h(P(X=x))$.
+
+$$
+w_{target} = \frac{h(P(X=x))}{P(X=x)}
+$$
+
+The tilting functions for the categorical-version of the estimands we discussed in @sec-estimands are below, where $x$ is the exposure level a unit actually received [@TODO-cite].
+The binary versions from @sec-estimands are the special case $K = 2$.
+
+::: {.list-table}
+- - Estimand
+  - Target population
+  - Tilting function $h$
+  - Weight
+  - Bounded?
+- - **ATE**
+  - Entire population
+  - $1$
+  - $1 / P(X = x)$
+  - No
+- - **ATT (focal level $f$)**
+  - Units at the focal level
+  - $P(X = f)$
+  - $P(X = f) / P(X = x)$
+  - Focal level only
+- - **ATM**
+  - Matchable population
+  - $\min_k P(X = k)$
+  - $\min_k P(X = k) / P(X = x)$
+  - Yes, by 1
+- - **ATO**
+  - Overlap population
+  - $\left(\sum_k 1 / P(X = k)\right)^{-1}$
+  - $\frac{1 / P(X = x)}{\sum_k 1 / P(X = k)}$
+  - Yes, by 1
+:::
+
+The job of the tilting function is to take the ATE weights and target them to a population such that our causal effect estimate answers a question about that population.
+Let's consider the tilting function for the ATO.
+In the binary case, the ATO's tilting function followed a curve, smoothly downweighting the function as it approached the tails, with a peak at 0.5.
+For a binary case, a propensity score of 0.5 represents complete equipoise: both treatment arms are equally possible.
+In the categorical case, complete equipoise is similarly when the probabilities of all levels are exactly equal.
+Let's consider the $K=3$ case again.
+A unit who has a predicted probability of 1/3 for all three levels is at three-way equipoise.
+The ATO's tilt function is maximized there.
+As the vector of probabilties move outward from the center, they are smoothly downweighted (@fig-ato-triangle).
+Instead of a curve, we have a smooth surface forming a dome.
+
+```{r}
+#| label: fig-ato-triangle
+#| code-fold: true
+#| message: false
+#| fig-cap: >
+#|   The ATO tilting function over the propensity triangle, as a flat map with contours (left) and as a surface (right). The tilt is largest at three-way equipoise in the center and declines smoothly to zero at every edge and corner. Observations in regions of the triangle with poor positivity therefore contribute systematically less to the overlap population.
+#| fig-width: 8
+#| fig-height: 4.2
+
+library(ggcube)
+library(patchwork)
+
+edge_labels <- tibble(
+  x = c(0.5, 0.19, 0.81),
+  y = c(-0.045, side_height / 2 + 0.045, side_height / 2 + 0.045),
+  angle = c(0, 60, -60),
+  label = c("p(C) = 0", "p(B) = 0", "p(A) = 0")
+)
+
+ato_flat <- ggplot(triangle_grid, aes(x, y)) +
+  geom_raster(aes(fill = ato)) +
+  geom_contour(
+    aes(z = ato),
+    color = "white",
+    linewidth = 0.3,
+    bins = 8
+  ) +
+  geom_text(
+    data = vertex_labels,
+    aes(label = label),
+    fontface = "bold",
+    size = 4.5,
+    color = "grey30"
+  ) +
+  geom_text(
+    data = edge_labels,
+    aes(label = label, angle = angle),
+    size = 3.2,
+    color = "grey45"
+  ) +
+  scale_fill_viridis_c(
+    name = "ATO tilting function",
+    limits = c(0, 1 / 9),
+    breaks = c(0, 0.05, 0.1)
+  ) +
+  coord_fixed(clip = "off") +
+  labs(title = "The propensity triangle, flat") +
+  theme_void() +
+  theme(
+    plot.margin = margin(15, 15, 15, 15),
+    plot.title = element_text(size = 12, hjust = 0.5)
+  )
+
+surface_grid <- expand_grid(
+  p_a = seq(0.01, 0.98, by = 0.015),
+  p_b = seq(0.01, 0.98, by = 0.015)
+) |>
+  filter(p_a + p_b <= 0.99) |>
+  mutate(
+    p_c = 1 - p_a - p_b,
+    ato = 1 / (1 / p_a + 1 / p_b + 1 / p_c)
+  )
+
+ato_dome <- ggplot(surface_grid, aes(p_a, p_b, z = ato)) +
+  geom_surface_3d() +
+  coord_3d() +
+  scale_fill_viridis_c(limits = c(0, 1 / 9)) +
+  labs(
+    title = "The tilt as a surface",
+    x = "p(A)",
+    y = "p(B)",
+    z = "tilting function"
+  ) +
+  guides(fill = "none") +
+  # the flat map and the shared colorbar carry the values; the surface is
+  # the qualitative view, so the axis numbers only add clutter
+  theme(
+    axis.text = element_blank(),
+    text = element_text(size = 10),
+    plot.title = element_text(size = 12, hjust = 0.5)
+  )
+
+ato_flat +
+  ato_dome +
+  plot_layout(guides = "collect") &
+  theme(
+    legend.position = "bottom",
+    legend.key.width = unit(2, "cm")
+  )
+```
+
+Because the tilting functions for each estimand is an extension of its binary version, the way they target populations is similar (@fig-tilt-triangle-menu).
+The ATE is 1 for everyone, while the ATO smoothly downweights away from equipoise.
+The ATM is similar to the but has sharper edges: it looks more like a creased tent than a dome.
+
+The ATT deserves some special attention here.
+In the binary case, we considered the ATT and the ATC/ATU.
+The ATT had a tilting function $p$ (the propensity score), and the ATU had a tilting function $1-p$.
+Of course, this is similar to the denominator of the categorical ATE weights: these two tilting functions could be expressed as $P(X=x)$.
+In that sense, the are the same tilting function with a different input for $x$.
+This is exactly the generalization of these two estimands for categorical exposures.
+Usually, we still call this the ATT and clarify which group we are considering the "treatment" group.
+"Focal" group might be a better general term, since categorical exposures may have many groups we consider treated.
+So, we could restate this estimand as the "average treatment effect among the focal group".
+In @fig-tilt-triangle-menu, the focal group is C, so the peak of the tilt is 1 there: all units who actually got C get a weight of 1, because that is our target population.
+The tilting function downweights as a unit looks less like the focal group.
+This is, of course, exactly the behavior of the ATT and ATU weights in the binary case: the focal group gets a weight of 1, and the non-focal group gets smoothly downweighted until they start to look more like the focal group than the non-focal group.
+
+```{r}
+#| label: fig-tilt-triangle-menu
+#| code-fold: true
+#| fig-cap: >
+#|   All four tilting functions over the propensity triangle, each scaled to its own maximum. The ATE never downweights, which is exactly its problem; it is constant, so it draws no contour lines at all. The ATT tilts toward its focal corner; the ATM is a creased tent; the ATO is a smooth dome. The edges go dark for every estimand but the ATE.
+#| fig-width: 8
+#| fig-height: 2.4
+
+tilt_long <- triangle_grid |>
+  mutate(
+    ATE = 1,
+    `ATT (C focal)` = p_c,
+    ATM = pmin(p_a, p_b, p_c),
+    ATO = ato
+  ) |>
+  pivot_longer(
+    c(ATE, `ATT (C focal)`, ATM, ATO),
+    names_to = "estimand",
+    values_to = "tilt"
+  ) |>
+  mutate(estimand = fct_inorder(estimand)) |>
+  mutate(tilt = tilt / max(tilt), .by = estimand)
+
+ggplot(tilt_long, aes(x, y)) +
+  geom_raster(aes(fill = tilt)) +
+  geom_contour(
+    aes(z = tilt),
+    # the ATE tilt is constant, so it has nothing to contour
+    data = filter(tilt_long, estimand != "ATE"),
+    color = "white",
+    linewidth = 0.25,
+    bins = 8
+  ) +
+  geom_text(
+    data = vertex_labels,
+    aes(label = label),
+    fontface = "bold",
+    size = 3,
+    color = "grey30"
+  ) +
+  facet_wrap(~estimand, nrow = 1) +
+  scale_fill_viridis_c(name = "tilt / max") +
+  coord_fixed(clip = "off") +
+  theme_void() +
+  theme(
+    plot.margin = margin(10, 10, 10, 10),
+    panel.spacing = unit(1.2, "lines")
+  )
+```
+
+The behavior of each weight is thus the same for categorical exposures.
+@fig-weight-triangle-menu shows some familiar patterns: unbounded ATE weights, bounded ATM and ATO weights, ATT weights where the focal group is 1 and other groups are weighted by how much they look like the focal group.
+
+```{r}
+#| label: fig-weight-triangle-menu
+#| code-fold: true
+#| fig-cap: >
+#|   The weights for every level under each estimand, on a shared diverging log scale centered at 1: blue regions are downweighted, red regions are upweighted, and the scale is capped at 100 for display. The contour lines mark equal weights. The ATE and the nonfocal ATT weights saturate along the zero edges. The focal level's ATT weight is exactly 1 everywhere, so its panel has no contours to draw. The ATM and ATO weights show no red at all: they are bounded by 1, so no single observation can dominate the analysis.
+#| fig-width: 8
+#| fig-height: 6.5
+
+ggplot(weights_long, aes(x, y)) +
+  geom_raster(aes(fill = weight)) +
+  geom_contour(
+    aes(z = weight),
+    # the focal level's weight is constant, so it has nothing to contour
+    data = filter(
+      weights_long,
+      !(estimand == "ATT (C focal)" & level == "weights (level C)")
+    ),
+    color = "grey35",
+    linewidth = 0.25,
+    breaks = c(0.05, 0.2, 0.5, 2, 10, 50)
+  ) +
+  geom_text(
+    data = vertex_labels,
+    aes(label = label),
+    fontface = "bold",
+    size = 2.5,
+    color = "grey30"
+  ) +
+  facet_grid(level ~ estimand) +
+  scale_fill_gradient2(
+    name = "weight",
+    trans = "log10",
+    midpoint = 0,
+    low = "#2166AC",
+    mid = "grey92",
+    high = "#B2182B",
+    limits = c(0.01, 100),
+    breaks = c(0.01, 1, 100),
+    labels = c("0.01", "1", "100"),
+    oob = scales::squish
+  ) +
+  coord_fixed(clip = "off") +
+  theme_void() +
+  theme(
+    plot.margin = margin(10, 10, 10, 10),
+    panel.spacing = unit(1, "lines"),
+    legend.position = "bottom",
+    legend.key.width = unit(1.5, "cm")
+  )
+```
+
+## Calculating propensity scores for categorical exposures
+
+Let's consider another applied example from the Seven Dwarfs data.
+One of the variables we've used is ticket season, which has the levels "value", "regular", and "peak".
+Ticket season is the price tier Disney assigned to tickets for a given date, which was.
+as we see in @fig-season-month, ticket season has a rhythm over the calendar year.
+Summer, for instance, has primarily regular ticket days, while peak days cluster around spring and winter.
+
+```{r}
+#| label: fig-season-month
+#| fig-cap: >
+#|   The share of days in each ticket season by month for all of 2018. Peak days cluster in March and April, late May through early July, and the holidays in November and December. Value days are concentrated in January, February, and September, and the summer is almost entirely regular season.
+#| code-fold: true
+
+library(tidyverse)
+library(touringplans)
+library(ggokabeito)
+
+seven_dwarfs_train_2018 |>
+  distinct(park_date, park_ticket_season) |>
+  mutate(
+    month = month(park_date, label = TRUE),
+    park_ticket_season = factor(
+      park_ticket_season,
+      levels = c("peak", "regular", "value")
+    )
+  ) |>
+  count(month, park_ticket_season) |>
+  ggplot(aes(month, n, fill = park_ticket_season)) +
+  geom_col(position = "fill", width = 0.8) +
+  scale_fill_okabe_ito(name = "ticket season") +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = NULL, y = "share of days") +
+  theme(panel.grid.major.x = element_blank())
+```
+
+Ticket season is also closely associated with proximity to holidays.
+Let's read in the data and add `holiday_proximity`, which we will pull from `touringplans::parks_metadata_raw`.
+
+```{r}
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(touringplans)
+library(broom)
+library(propensity)
+library(balancing)
+library(halfmoon)
+library(positively)
+
+wait_times <- seven_dwarfs_train_2018 |>
+  filter(wait_hour == 8) |>
+  # convert to numeric hours for the solver later
+  mutate(park_close_hrs = as.numeric(park_close) / 3600) |>
+  # days to the nearest holiday, from the park metadata
+  left_join(
+    parks_metadata_raw |>
+      select(park_date = date, holiday_proximity = holidaypx),
+    by = "park_date"
+  )
+
+wait_times <- wait_times |>
+  mutate(
+    park_ticket_season = factor(
+      park_ticket_season,
+      levels = c("peak", "regular", "value")
+    )
+  )
+
+count(wait_times, park_ticket_season)
+```
+
+As we see in @fig-holiday-proximity, peak days are strongly associated with proximity to holidays, followed by value and regular days.
+Value days are often the weekdays near a weekend holiday.
+
+- holiday proximity is the new confounder: peak days sit next to holidays, regular days are the farthest from them, and value days are the quiet weekdays near a holiday
+
+```{r}
+#| label: fig-holiday-proximity
+#| fig-cap: >
+#|   The cumulative share of days by distance to the nearest holiday, by ticket season. Peak days sit close to holidays, regular days are the farthest from them, and value days fall in between, since they are the quiet weekdays near a holiday rather than the weeks far from one.
+
+wait_times |>
+  ggplot(aes(holiday_proximity, color = park_ticket_season)) +
+  stat_ecdf(linewidth = 0.9) +
+  scale_color_okabe_ito(name = "ticket season") +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = "days to the nearest holiday", y = "share of days")
+```
+
+- the raw contrast within the calendar: peak days post longer waits than the other seasons in nearly every month where the seasons coexist, so the difference is not a summer-versus-winter pattern
+
+```{r}
+#| label: fig-wait-season-month
+#| fig-cap: >
+#|   The mean posted wait at 8 am by ticket season within each month, with point size showing the number of days. Peak days post longer waits than the other seasons in nearly every month where they coexist, so the season difference is not a summer-versus-winter pattern. Several months have only a few peak or value days.
+
+wait_times |>
+  mutate(month = month(park_date, label = TRUE)) |>
+  summarize(
+    posted = mean(wait_minutes_posted_avg),
+    n = n(),
+    .by = c(month, park_ticket_season)
+  ) |>
+  ggplot(aes(
+    month,
+    posted,
+    color = park_ticket_season,
+    group = park_ticket_season
+  )) +
+  geom_line(linewidth = 0.8) +
+  geom_point(aes(size = n)) +
+  scale_color_okabe_ito(name = "ticket season") +
+  scale_size_area(max_size = 5, name = "days") +
+  labs(x = NULL, y = "mean posted wait at 8 am (minutes)")
+```
+
+In @fig-dag-magic, we assumed that the determination of ticket season precedes Extra Magic Mornings.
+For this analysis, let's assume the reverse: that Extra Magic Mornings precedes ticket season.
+
+- rework @fig-dag-magic for the new question: ticket season is the exposure, Extra Magic Morning becomes a mediator (the park schedules the extra hours in light of the season), and days to the nearest holiday joins park close time and temperature as a confounder
+
+```{r}
+#| label: fig-dag-ticket-season
+#| code-fold: true
+#| message: false
+#| warning: false
+#| fig-cap: >
+#|   Proposed DAG for the relationship between ticket season and the average posted wait time at 8 am. This is @fig-dag-magic with the roles rearranged: ticket season is now the exposure, Extra Magic Morning is a mediator, since the park schedules the extra hours in light of the season, and days to the nearest holiday joins the confounders. The park sets the ticket season in light of the same drivers that shape posted waits: when the park closes, historic high temperature, and how close the day is to a holiday.
+
+library(ggdag)
+library(ggokabeito)
+
+coord_dag <- list(
+  x = c(holiday = 0, close = 0, weather = -1, x = 1, extra = 1.5, y = 2),
+  y = c(holiday = -1, close = 1, weather = 0, x = 0, extra = 0.8, y = 0)
+)
+
+labels <- c(
+  x = "Ticket Season",
+  y = "Average posted wait",
+  extra = "Extra Magic Morning",
+  weather = "Historic high temperature",
+  close = "Time park closed",
+  holiday = "Holiday"
+)
+
+dagify(
+  y ~ x + extra + close + weather + holiday,
+  extra ~ x,
+  x ~ weather + close + holiday,
+  coords = coord_dag,
+  labels = labels,
+  exposure = "x",
+  outcome = "y"
+) |>
+  tidy_dagitty() |>
+  node_status() |>
+  ggplot(
+    aes(x, y, xend = xend, yend = yend, color = status)
+  ) +
+  geom_dag_edges_arc(curvature = c(rep(0, 6), 0.3, 0, 0)) +
+  geom_dag_point() +
+  geom_dag_label_repel(seed = 1630) +
+  scale_color_okabe_ito(na.value = "grey90") +
+  theme_dag() +
+  theme(legend.position = "none") +
+  coord_cartesian(clip = "off")
+```
+
+- ticket season (peak / regular / value); set the factor levels with peak first, since the first level is the reference for every contrast
+- multinomial regression gives each day a probability for *every* level; the propensity score is the probability of the level actually observed
+- the `wt_*()` functions take the fitted `multinom` model directly, the way they take a `glm`; `ps_trim()` and `ps_trunc()` still take the probability matrix plus the observed level
+- the full estimand menu carries over: ATE, ATO, ATT with a focal level; bounded weights stay bounded
+
+```{r}
+library(nnet)
+mn_mod <- multinom(
+  park_ticket_season ~
+    park_close_hrs +
+    park_temperature_high +
+    holiday_proximity,
+  data = wait_times,
+  trace = FALSE
+)
+
+ps_matrix <- predict(mn_mod, type = "probs")
+summary(ps_matrix)
+```
+
+```{r}
+#| message: false
+
+wait_times <- wait_times |>
+  mutate(
+    w_ate = wt_ate(mn_mod),
+    w_ato = wt_ato(mn_mod),
+    w_att_peak = wt_att(mn_mod, .focal_level = "peak")
+  )
+
+wait_times |>
+  group_by(park_ticket_season) |>
+  summarize(
+    across(
+      c(w_ate, w_ato, w_att_peak),
+      \(x) max(as.numeric(x))
+    )
+  )
+```
+
+- `wt_ate()` also takes `stabilize = TRUE` for categorical exposures, as it does for binary and continuous ones; the other estimands have no stabilization argument
+- the numerator is the marginal probability of the level the day actually got, $P(X = x)$, so the stabilized weight is $P(X = x) / P(X = x \mid L)$
+- that numerator is constant within a level, so it rescales each season's weights by the same amount: balance, the effective sample size within each season, and the estimates and standard errors from `ipw()` are all identical to the unstabilized ones
+- what changes is the scale: the mean weight moves from 2.7 to about 1 and the sum from 600 to 211 across 220 days, the largest peak-season weight drops from 80 to 21, and the effective sample size pooled across seasons rises from 44 to 68
+- so the mean-near-1 diagnostic from @sec-continuous-exposures carries over, but stabilization here is a change of scale, not a remedy: the peak season is still carrying the same handful of days
+
+```{r}
+#| message: false
+
+wait_times <- wait_times |>
+  mutate(w_ate_stable = wt_ate(mn_mod, stabilize = TRUE))
+
+wait_times |>
+  group_by(park_ticket_season) |>
+  summarize(
+    across(
+      c(w_ate, w_ate_stable),
+      list(mean = \(x) mean(as.numeric(x)), max = \(x) max(as.numeric(x)))
+    )
+  )
+```
+
+- entropy balancing converges for the ATE, but for the ATT with peak as the focal level neither solver reaches its tolerance: the value season collapses to an effective sample size of 1, with a single day carrying a weight of 58; that warning is a positivity signal
+- energy converges for both ATE and ATT (focal = peak).
+  ok!
+
+```{r}
+balance(
+  wait_times,
+  park_ticket_season,
+  c(park_close_hrs, park_temperature_high, holiday_proximity),
+  method = bw_entropy(),
+  estimand = "ate"
+)
+```
+
+```{r}
+balance(
+  wait_times,
+  park_ticket_season,
+  c(park_close_hrs, park_temperature_high, holiday_proximity),
+  method = bw_entropy(),
+  estimand = "att",
+  .focal_level = "peak"
+)
+```
+
+```{r}
+bal_ate_fit <- balance(
+  wait_times,
+  park_ticket_season,
+  c(park_close_hrs, park_temperature_high, holiday_proximity),
+  method = bw_energy(),
+  estimand = "ate"
+)
+
+bal_ate_fit
+```
+
+```{r}
+bal_att_fit <- balance(
+  wait_times,
+  park_ticket_season,
+  c(park_close_hrs, park_temperature_high, holiday_proximity),
+  method = bw_energy(),
+  estimand = "att",
+  .focal_level = "peak"
+)
+
+wait_times <- wait_times |>
+  mutate(
+    w_energy_ate = weights(bal_ate_fit),
+    w_energy_att = weights(bal_att_fit)
+  )
+```
+
+## Diagnostics with many categories
+
+- ATO not expected to balance perfectly like the binary case
+- balance per metric and level: SMD, KS, and energy across weighting schemes
+- weighting genuinely helps here, e.g. the park close KS for the value vs. peak comparison drops by more than half under the stabilized ATE weights
+- ESS is the strain gauge: the stabilized ATE keeps about 12% of the 58 peak days' effective size, while ATO keeps a bit under half
+- PoRT reads the strain as subgroups: hot days and days more than a week from a holiday are almost never peak season, and days with a late close are almost never value season
+
+```{r}
+bal_season <- check_balance(
+  wait_times,
+  c(park_close_hrs, park_temperature_high, holiday_proximity),
+  .exposure = park_ticket_season,
+  .weights = c(w_ate_stable, w_ato, w_energy_ate),
+  .metrics = c("smd", "ks", "energy")
+)
+
+bal_season
+```
+
+```{r}
+#| label: fig-bal-season
+#| fig-cap: >
+#|   Balance for ticket season across the categorical weighting schemes: standardized mean differences and Kolmogorov-Smirnov statistics for each covariate within the regular and value contrasts (each versus the peak season), plus the overall multivariate energy distance. Every scheme improves the overall energy distance, and the largest gains are for park close time in the value contrast, where the observed SMD is above 2. The improvement is not uniform: the stabilized ATE weights make temperature worse in both contrasts and barely move holiday proximity in the value contrast, another sign of the strain the peak season puts on the weights.
+
+plot_balance(bal_season)
+```
+
+```{r}
+#| label: fig-mirror-temp-season
+#| fig-cap: >
+#|   Mirrored density plots of historic high temperature by ticket season, unweighted (left) and under the stabilized categorical ATE weights (right). Each panel compares one season (top) against the peak season (bottom). The weights spread the peak-season temperature distribution toward the cooler days common in the rest of the year, and the spike near 63 degrees is a single cool peak day carrying a very large weight; the hottest days remain sparse during peak season.
+
+plot_mirror_distributions(
+  wait_times,
+  park_temperature_high,
+  .exposure = park_ticket_season,
+  .weights = w_ate_stable,
+  type = "histogram"
+)
+```
+
+```{r}
+ess_season <- check_ess(
+  wait_times,
+  .weights = c(w_ate_stable, w_ato, w_energy_ate),
+  .exposure = park_ticket_season
+)
+
+ess_season
+```
+
+```{r}
+#| label: fig-ess-season
+#| fig-cap: >
+#|   Effective sample size by ticket season under each categorical weighting scheme, as a percentage of the observed days in that season. The stabilized ATE weights keep about 12% of the peak season's effective size, while the overlap (ATO) weights retain a bit under half of it.
+
+plot_ess(ess_season)
+```
+
+```{r}
+#| include: false
+
+trimmed_season <- ps_trim(
+  ps_matrix,
+  .exposure = wait_times$park_ticket_season,
+  lower = 0.05,
+  upper = 0.95
+)
+
+n_trimmed <- sum(is_unit_trimmed(trimmed_season))
+```
+
+::: callout-tip
+## Trimming and truncation with many levels
+
+- trimming and truncation (@sec-weighting) carry over: `ps_trim()` and `ps_trunc()` take the probability matrix and the observed level, and `ps_refit()` refits the multinomial model after trimming
+- what counts as extreme changes: each day has a probability for every level, and trimming drops a day if *any* of them falls outside the bounds, so the same bounds remove far more days than for a binary exposure
+- trimming to the 0.05 to 0.95 range removes `r n_trimmed` of the `r nrow(wait_times)` days here, and after refitting the value season is still strained (ESS about 3 of the 14 days that remain, max weight about 35)
+- truncation keeps every day: the default bound of 0.01 changes almost nothing, since no observed level's probability is that small, and a bound of 0.05 lifts the peak season's ESS from 12% to 47% by fiat, with a max weight still above 20
+- both change who the estimate is about without saying so; positivity diagnostics make that explicit, and an estimand that targets overlap answers it directly (next section)
+:::
+
+## Causal assumptions for categorical exposures
+
+- exchangeability, positivity, consistency across groups
+- the confounders over the calendar: close time is the park's own crowd forecast and tracks the season tightly, temperature is an annual curve that peak days sample at both ends, and holiday proximity is a sawtooth whose troughs are where the peak days sit; the value season's short closes are where positivity will be thin
+
+```{r}
+#| label: fig-confounders-season
+#| fig-height: 7
+#| fig-cap: >
+#|   The three confounders across 2018 for the days in the analysis, colored by ticket season: park close time, historic high temperature, and days to the nearest holiday. Close time tracks the season tightly: peak days almost always close at 23 or 24, and the 18-hour closes fall almost entirely between late August and December, with a single peak day among them. Temperature is a smooth annual curve that peak days sample at both ends. Holiday proximity is a sawtooth whose troughs are where the peak days sit.
+
+library(patchwork)
+
+p_close <- wait_times |>
+  ggplot(aes(park_date, park_close_hrs, color = park_ticket_season)) +
+  geom_point(alpha = 0.8, size = 1.5) +
+  scale_color_okabe_ito(name = "ticket season") +
+  scale_x_date(date_breaks = "1 month", date_labels = "%b") +
+  labs(x = NULL, y = "park close (hour)")
+
+p_temp <- wait_times |>
+  ggplot(aes(park_date, park_temperature_high, color = park_ticket_season)) +
+  geom_point(alpha = 0.8, size = 1.5) +
+  scale_color_okabe_ito(guide = "none") +
+  scale_x_date(date_breaks = "1 month", date_labels = "%b") +
+  labs(x = NULL, y = "historic high temperature")
+
+p_holiday <- wait_times |>
+  ggplot(aes(park_date, holiday_proximity, color = park_ticket_season)) +
+  geom_point(alpha = 0.8, size = 1.5) +
+  scale_color_okabe_ito(guide = "none") +
+  scale_x_date(date_breaks = "1 month", date_labels = "%b") +
+  labs(x = NULL, y = "days to the nearest holiday")
+
+p_close /
+  p_temp /
+  p_holiday +
+  plot_layout(guides = "collect") &
+  theme(legend.position = "top")
+```
+
+```{r}
+set.seed(2025)
+pos_season <- check_positivity(
+  wait_times,
+  park_ticket_season,
+  c(park_close_hrs, park_temperature_high, holiday_proximity),
+  exposure_type = "categorical"
+)
+
+pos_season
+sniff_violations(pos_season)
+autoplot(pos_season, "edp")
+autoplot(pos_season, "port", low_support_only = TRUE) +
+  theme(plot.title.position = "plot")
+```
+
+```{r}
+pos_season$port |>
+  tidy() |>
+  filter(low_support) |>
+  select(-c(n, proportion, low_support))
+```
+
+- consistency
+
+## Honing in on two questions
+
+- the positivity diagnostics settle which questions the data can answer: hot days and unusual close times are almost never peak season, so an effect averaged over every kind of day asks about days the peak season never sees
+- we set the ATE aside and focus on two questions the data can support: the ATT with peak as the focal level (what the 58 peak days would have posted under the other seasons) and the ATO (the effect among the days of genuine uncertainty, the days that could plausibly have been any season)
+- the ATT weights leave every peak day at 1 and reweight the regular and value days to resemble peak days; balancing targets the same population with `estimand = "att"` and `.focal_level = "peak"`
+- energy balancing and characteristic function distance balancing (`bw_cfd()`) both converge for this ATT; entropy balancing fails and CBPS and IPT balancing do not reach their tolerance, the same positivity signal in another form, so we leave them out
+
+```{r}
+bal_cfd_att <- balance(
+  wait_times,
+  park_ticket_season,
+  c(park_close_hrs, park_temperature_high, holiday_proximity),
+  method = bw_cfd(),
+  estimand = "att",
+  .focal_level = "peak"
+)
+
+wait_times <- wait_times |>
+  mutate(w_cfd_att = weights(bal_cfd_att))
+```
+
+- balance for the ATT weights: in the regular contrast every scheme does well, with the propensity ATT weights taking park close from an SMD of 1.02 to 0 and holiday proximity from -1.16 to -0.09, though they overshoot on temperature (-0.51 to +0.32), which the two balancing schemes put at zero
+- the value contrast is the one no scheme fixes: park close keeps an SMD of 1.35 under the propensity ATT weights and about 0.9 under the balancing weights, its KS statistic stays above 0.5 under all three, and holiday proximity stays between -0.3 and -0.7; that is balance no weight can improve because of positivity
+- the overall energy distance drops from 2.70 observed to 1.79 (propensity ATT), 1.29 (cfd), and 1.09 (energy)
+
+```{r}
+bal_att <- check_balance(
+  wait_times,
+  c(park_close_hrs, park_temperature_high, holiday_proximity),
+  .exposure = park_ticket_season,
+  .weights = c(w_att_peak, w_energy_att, w_cfd_att),
+  .metrics = c("smd", "ks", "energy")
+)
+
+bal_att
+```
+
+```{r}
+#| label: fig-bal-att
+#| fig-cap: >
+#|   Balance for the ATT weights with peak as the focal level, comparing the propensity-based ATT weights with the energy and characteristic function distance balancing weights: standardized mean differences and Kolmogorov-Smirnov statistics for each covariate in the regular and value contrasts (each versus the peak season), plus the overall energy distance. In the regular contrast every scheme closes the large gaps in park close time and holiday proximity, and the balancing weights also remove the propensity ATT weights' overshoot on temperature. No scheme fixes the value contrast: park close time keeps a standardized mean difference near 1 and a KS statistic above 0.5, a limit set by positivity rather than by the weights.
+
+plot_balance(bal_att)
+```
+
+- ESS is where the balancing schemes pay for that balance: the peak season keeps all 58 days by construction under every ATT scheme, but the regular season keeps 26% of its effective size under the propensity ATT weights, 9% under energy, and 4% under cfd, and the value season keeps 37%, 17%, and 10%
+- compare the ATO in @fig-ess-season, which keeps about half of every season, including peak: the two questions strain the data in different places
+
+```{r}
+ess_att <- check_ess(
+  wait_times,
+  .weights = c(w_att_peak, w_energy_att, w_cfd_att),
+  .exposure = park_ticket_season
+)
+
+ess_att
+```
+
+```{r}
+#| label: fig-ess-att
+#| fig-cap: >
+#|   Effective sample size by ticket season under the ATT weighting schemes with peak as the focal level, as a percentage of the observed days in that season. The peak season keeps every day by construction. The regular and value seasons are reweighted to resemble peak days, and the closer the balance a scheme achieves, the fewer effective days it keeps: about 26% and 37% of the regular and value seasons under the propensity ATT weights, and between 4% and 17% under the two balancing schemes.
+
+plot_ess(ess_att)
+```
+
+## Fitting the outcome model again
+
+- contrasts come K - 1 at a time against the reference level; factor order controls which
+- the estimand changes both the weights and the question: the ATT (peak) asks what the 58 peak days would have posted under the other seasons, while the ATO asks the same of the days that could have been any season
+- balancing fits aren't `ipw()`-eligible; naive weighted SEs or bootstrap
+- under the ATT, regular days would have posted about 16 fewer minutes than peak days and value days about 35 fewer; under the ATO the contrasts are about 13 and 26 minutes; the energy ATT weights agree with the IPW ATT on the regular contrast (about 16) but put the value contrast near 25, and the cfd weights give about 11 and 21
+
+```{r}
+outcome_att <- lm(
+  wait_minutes_posted_avg ~ park_ticket_season,
+  data = wait_times,
+  weights = w_att_peak
+)
+
+ipw_att <- ipw(mn_mod, outcome_att)
+tidy(ipw_att)
+```
+
+```{r}
+outcome_ato <- lm(
+  wait_minutes_posted_avg ~ park_ticket_season,
+  data = wait_times,
+  weights = w_ato
+)
+
+ipw_ato <- ipw(mn_mod, outcome_ato)
+ipw_ato
+```
+
+```{r}
+bal_outcome_energy <- lm(
+  wait_minutes_posted_avg ~ park_ticket_season,
+  data = wait_times,
+  weights = w_energy_att
+)
+
+tidy(bal_outcome_energy)
+```
+
+```{r}
+bal_outcome_cfd <- lm(
+  wait_minutes_posted_avg ~ park_ticket_season,
+  data = wait_times,
+  weights = w_cfd_att
+)
+
+tidy(bal_outcome_cfd)
+```
+
+- a table of the estimates: `ipw()` intervals for the propensity-based ATT and ATO, which account for the estimated propensity scores through M-estimation, and bootstrap intervals for the two balancing schemes, whose weights come from an optimizer rather than a model `ipw()` can differentiate
+
+```{r}
+#| message: false
+#| warning: false
+#| cache: true
+
+library(rsample)
+
+fit_balancing_att <- function(.split, .method, ...) {
+  # get bootstrapped data frame
+  .df <- as.data.frame(.split)
+
+  # re-solve the balancing weights on the bootstrapped data
+  balancing_fit <- balance(
+    .df,
+    park_ticket_season,
+    c(park_close_hrs, park_temperature_high, holiday_proximity),
+    method = .method,
+    estimand = "att",
+    .focal_level = "peak",
+    ...
+  )
+
+  .df <- .df |>
+    mutate(wts = weights(balancing_fit))
+
+  # fit correctly bootstrapped outcome model
+  lm(
+    wait_minutes_posted_avg ~ park_ticket_season,
+    data = .df,
+    weights = wts
+  ) |>
+    tidy()
+}
+
+# the solvers may fail to converge on a few resamples; drop those replicates
+fit_balancing_att_safely <- possibly(fit_balancing_att, otherwise = NULL)
+
+set.seed(2025)
+boot_att_results <- bootstraps(
+  wait_times,
+  times = 1000,
+  apparent = TRUE
+) |>
+  mutate(
+    energy_fits = map(splits, fit_balancing_att_safely, .method = bw_energy()),
+    cfd_fits = map(splits, fit_balancing_att_safely, .method = bw_cfd())
+  )
+
+# the outcome model's coefficients are the two contrasts against peak
+contrast_labels <- c(
+  park_ticket_seasonregular = "regular vs peak",
+  park_ticket_seasonvalue = "value vs peak"
+)
+
+boot_energy_att <- int_t(boot_att_results, energy_fits) |>
+  filter(term %in% names(contrast_labels)) |>
+  mutate(contrast = unname(contrast_labels[term]))
+
+boot_cfd_att <- int_t(boot_att_results, cfd_fits) |>
+  filter(term %in% names(contrast_labels)) |>
+  mutate(contrast = unname(contrast_labels[term]))
+```
+
+```{r}
+#| code-fold: true
+
+season_effects <- bind_rows(
+  tidy(ipw_att, conf.int = TRUE) |>
+    filter(term == "diff") |>
+    transmute(
+      weights = "ATT (peak), IPW",
+      inference = "M-estimation",
+      contrast,
+      estimate,
+      conf.low,
+      conf.high
+    ),
+  boot_energy_att |>
+    transmute(
+      weights = "ATT (peak), energy",
+      inference = "Bootstrap",
+      contrast,
+      estimate = .estimate,
+      conf.low = .lower,
+      conf.high = .upper
+    ),
+  boot_cfd_att |>
+    transmute(
+      weights = "ATT (peak), cfd",
+      inference = "Bootstrap",
+      contrast,
+      estimate = .estimate,
+      conf.low = .lower,
+      conf.high = .upper
+    ),
+  tidy(ipw_ato, conf.int = TRUE) |>
+    filter(term == "diff") |>
+    transmute(
+      weights = "ATO, IPW",
+      inference = "M-estimation",
+      contrast,
+      estimate,
+      conf.low,
+      conf.high
+    )
+) |>
+  mutate(
+    contrast = factor(contrast, levels = c("regular vs peak", "value vs peak")),
+    weights = fct_inorder(weights)
+  ) |>
+  arrange(contrast, weights)
+```
+
+```{r}
+#| label: tbl-cat-weights-effects
+#| code-fold: true
+#| tbl-cap: >
+#|   The effect of ticket season on the average posted wait at 8 am, in minutes, for the two contrasts against the peak season under four weighting schemes. The three ATT (peak) rows target the same population with different weights, and the ATO row targets the days that could have been any season. The IPW rows come from `ipw()`, whose 95% confidence intervals account for the estimated propensity scores through M-estimation. The energy and characteristic function distance rows use t-based 95% confidence intervals from the same 1,000 bootstrap replicates, with the balancing weights re-solved on each resample; their estimate is the mean of the bootstrap replicates, so it can differ slightly from the point estimate of the weighted outcome model.
+
+season_effects |>
+  gt::gt(groupname_col = "contrast") |>
+  gt::cols_label(
+    weights = "Weights",
+    inference = "Inference",
+    estimate = "Estimate",
+    conf.low = "Lower 95% CI",
+    conf.high = "Upper 95% CI"
+  ) |>
+  gt::fmt_number(
+    columns = c(estimate, conf.low, conf.high),
+    decimals = 1
+  ) |>
+  gt::tab_style(
+    style = gt::cell_text(weight = "bold"),
+    locations = gt::cells_row_groups()
+  )
+```
+
+```{r}
+#| label: fig-cat-weights-effects
+#| code-fold: true
+#| fig-height: 4.5
+#| fig-cap: >
+#|   The estimates in @tbl-cat-weights-effects as points with 95% confidence intervals, one panel per contrast against the peak season. The three ATT (peak) schemes agree for the regular contrast, while the balancing weights put the value contrast closer to zero than the IPW weights do, with much wider bootstrap intervals. The ATO estimates are closer to zero than the IPW ATT estimates, and both cfd intervals cross zero.
+
+season_effects |>
+  mutate(
+    weights = fct_rev(weights),
+    estimand = if_else(str_starts(weights, "ATT"), "ATT (peak)", "ATO")
+  ) |>
+  ggplot(aes(estimate, weights, color = estimand)) +
+  geom_vline(xintercept = 0, color = "grey70", linetype = "dotted") +
+  geom_pointrange(aes(xmin = conf.low, xmax = conf.high)) +
+  facet_wrap(~contrast, ncol = 1) +
+  scale_color_manual(
+    values = c("ATT (peak)" = "#0072B2", "ATO" = "#D55E00"),
+    breaks = c("ATT (peak)", "ATO"),
+    name = NULL
+  ) +
+  labs(
+    x = "effect on average posted wait (minutes),\nrelative to the peak season",
+    y = NULL
+  ) +
+  theme(legend.position = "right")
+```

@@ -48,19 +48,20 @@ book:
       chapters:
       - chapters/10-estimands.qmd
       - chapters/11-outcome-model.qmd
-      - chapters/12-other-exposures.qmd
-      - chapters/13-g-comp.qmd
-      - chapters/14-interaction.qmd
-      - chapters/15-missingness-and-measurement.qmd
-      - chapters/16-sensitivity.qmd
-      - chapters/17-mediation.qmd
-      - chapters/18-longitudinal.qmd
-      - chapters/19-time-to-event.qmd
-      - chapters/20-doubly-robust.qmd
-      - chapters/21-machine-learning.qmd
-      - chapters/22-iv-and-friends.qmd
-      - chapters/23-diff-in-diff.qmd
-      - chapters/24-evidence.qmd
+      - chapters/12-continuous-exposures.qmd
+      - chapters/13-categorical-exposures.qmd
+      - chapters/14-g-comp.qmd
+      - chapters/15-interaction.qmd
+      - chapters/16-missingness-and-measurement.qmd
+      - chapters/17-sensitivity.qmd
+      - chapters/18-mediation.qmd
+      - chapters/19-longitudinal.qmd
+      - chapters/20-time-to-event.qmd
+      - chapters/21-doubly-robust.qmd
+      - chapters/22-machine-learning.qmd
+      - chapters/23-iv-and-friends.qmd
+      - chapters/24-diff-in-diff.qmd
+      - chapters/25-evidence.qmd
   
     - chapters/99-references.qmd
   appendices: 

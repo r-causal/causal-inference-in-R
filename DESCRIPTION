@@ -12,14 +12,18 @@ Authors@R: c(
 Description: Causal Inference in R.
 License: CC BY-NC 4.0
 Depends: 
-    R (>= 4.1.0)
+    R (>= 4.6.0)
 Imports: 
+    balancing (>= 0.0.0.9000),
     broom,
     broom.helpers,
     cardx (>= 0.2.3),
+    causalgenerics,
     causalworkshop (>= 0.1.0),
     datasauRus,
     emo (>= 0.0.0.9000),
+    geometry,
+    ggcube,
     ggdag (>= 0.2.10.9000),
     ggokabeito,
     ggtext,
@@ -35,8 +39,10 @@ Imports:
     marginaleffects,
     MatchIt,
     mice,
+    nnet,
     optweight,
     patchwork,
+    positively (>= 0.0.0.9000),
     propensity (>= 0.0.0.9000),
     PSW,
     ragg,
@@ -61,9 +67,12 @@ Remotes:
     gadenbuie/grkstyle,
     hadley/emo,
     LucyMcGowan/touringplans,
+    r-causal/balancing,
+    r-causal/causalgenerics,
     r-causal/causalworkshop,
     r-causal/ggdag,
     r-causal/halfmoon,
+    r-causal/positively,
     r-causal/propensity,
     r-causal/tidysmd,
     r-causal/tipr

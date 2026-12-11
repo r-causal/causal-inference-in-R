@@ -1,0 +1,1695 @@
+# Continuous exposures {#sec-continuous-exposures}
+
+{{< include 00-setup.qmd >}}
+
+```{r}
+#| echo: false
+
+# TODO: remove when first edition complete
+status("polishing")
+```
+
+So far in the book, we've only considered binary exposures.
+But many causal effects are due to multivalued exposures.
+For instance, in medicine, a well-studied continuous exposure is dosage of warfarin, an anticoagulant used to prevent a variety of problems related to blood clots.
+In economics, a well-studied categorical variable is highest degree achieved.
+For instance, an economist might study the effect of graduate vs. undergraduate vs. high school degrees on income by some point in life.
+Education can also be represented as a "continuish" exposure, years of education.
+This is usually measured as a count variable (years on the whole-number scale), but of course time itself is continuous, so people often model it as such.
+
+In this chapter and the next, we'll consider continuous and categorical exposures, problems we commonly encounter when studying multivalued exposures, and how to implement IPW for these types of causal analyses.
+Let's start with continuous exposures.
+
+## Potential outcomes and other exposures
+
+In binary exposures, we saw in @sec-counterfactuals that we have two potential outcomes per unit of observation, one for each treatment level.
+For continuous exposures, we have many---potentially infinite---treatment levels.
+As such, we have just as many potential outcomes.
+The assumptions that we needed to make to study two potential outcomes were already tough; multivalued exposures are often challenging to study because the assumptions apply to *all* potential outcomes we are analyzing.
+
+Let's consider another simulated ice cream-happiness example, like we had in @sec-assump, but this time the exposure is measured in *scoops* of ice cream.
+For now let's consider whole-number scoops all of equal size, the categorical view.
+For categorical exposures, the idea of potential outcomes is easy to extend from the binary case.
+Consider 0-5 scoops of ice cream: each person has a potential outcome for each number of scoops, and only one of them is observed.
+For us to be able to study potential outcomes with multiple categories, we need to make the same assumptions around exchangeability, positivity, and consistency, except we need to make them about more potential outcomes.
+
+```{r}
+#| label: fig-po-scoops-table
+#| code-fold: true
+#| fig-cap: >
+#|   Five of the infinitely many potential outcomes for ten people eating scoops of ice cream. As with a binary exposure, each person reveals only the potential outcome for the dose they actually received (the filled point); the diamonds are the average of each column.
+
+library(tidyverse)
+
+set.seed(2025)
+
+po_curve <- function(scoops, peak_dose, peak_height, decay) {
+  peak_height - decay * (scoops - peak_dose)^2
+}
+
+n_people <- 10
+
+po_data <- tibble(
+  id = 1:n_people,
+  peak_dose = runif(n_people, 1.5, 3.5),
+  peak_height = rnorm(n_people, 8, 1.2),
+  decay = runif(n_people, 0.4, 0.9),
+  scoops_random = runif(n_people, 0.25, 4.75),
+  scoops_confounded = pmin(
+    pmax(
+      scales::rescale(peak_height, to = c(0.5, 4.5)) +
+        rnorm(n_people, 0, 0.4),
+      0.25
+    ),
+    4.75
+  )
+) |>
+  mutate(
+    happiness_random = po_curve(scoops_random, peak_dose, peak_height, decay),
+    happiness_confounded = po_curve(
+      scoops_confounded,
+      peak_dose,
+      peak_height,
+      decay
+    ),
+    person = fct_inorder(str_c("person ", id))
+  )
+
+po_curves <- po_data |>
+  crossing(scoops = seq(0, 5, by = 0.025)) |>
+  mutate(happiness = po_curve(scoops, peak_dose, peak_height, decay))
+
+cdrf <- po_curves |>
+  summarize(happiness = mean(happiness), .by = scoops)
+
+po_table <- po_data |>
+  mutate(scoops_observed = round(scoops_random)) |>
+  crossing(scoops = 0:4) |>
+  mutate(
+    happiness = po_curve(scoops, peak_dose, peak_height, decay),
+    observed = if_else(scoops == scoops_observed, "observed", "unobserved"),
+    po_label = str_c("y(", scoops, " scoops)")
+  )
+
+po_avgs <- po_table |>
+  summarize(happiness = mean(happiness), .by = po_label) |>
+  mutate(y_id = 0)
+
+ggplot(po_table, aes(happiness, id)) +
+  geom_point(
+    aes(fill = observed, color = observed, shape = observed),
+    size = 3,
+    alpha = 0.8
+  ) +
+  geom_point(
+    data = po_avgs,
+    aes(happiness, y_id),
+    shape = 23,
+    size = 4,
+    fill = "grey50",
+    color = "grey50",
+    inherit.aes = FALSE
+  ) +
+  facet_wrap(~po_label, nrow = 1) +
+  scale_shape_manual(values = c(observed = 19, unobserved = 21), name = NULL) +
+  scale_color_manual(
+    values = c(observed = "#E69F00", unobserved = "#56B4E9"),
+    name = NULL
+  ) +
+  scale_fill_manual(
+    values = c(observed = "#E69F00", unobserved = "white"),
+    name = NULL
+  ) +
+  scale_y_continuous(
+    breaks = 0:10,
+    labels = c(expression(bold("Avg")), 1:10)
+  ) +
+  labs(x = "happiness", y = NULL) +
+  theme(
+    panel.border = element_rect(color = "grey40", fill = NA, linewidth = 0.8)
+  )
+```
+
+Let's assume, however, that this ice cream study has a master scooper available who can deliver scoops with pinpoint accuracy.
+If you want 3.1415 (etc.) scoops for your pie, that's no problem.
+Now, though, we need a potential outcome for all real numbers that are feasible for the exposure.
+When we study the effect of an exposure across a function, it is called the **causal dose-response function**.
+More generally, you could call this the "causal exposure-outcome function", but this technique is commonly applied to medical dosages, so that is what it is often called after.
+For the causal dose-response function, we are studying the potential outcomes function.
+That is where many of the problems of estimating causal effects for multi-valued problems come from: among all of these potential outcomes, it is not likely that the causal assumptions hold for each of them.
+
+So, the potential outcomes are actually a curve, upon which a single observed value falls.
+In this case, each person's potential outcomes curve follows an inverted U shape with their own peak dose that maximizes happiness, after which happiness declines.
+
+We can imagine here a continuous counterpart to @fig-po-cons: if one of the cartons of ice cream is spoiled, any value of $happiness(scoops)$ will be a straight line through 0 for all values.
+In other words, for consistency to hold, we need a single potential outcome curve, and the observed value must be a point on that curve.
+
+```{r}
+#| label: fig-po-curves
+#| code-fold: true
+#| fig-cap: >
+#|   Each person's potential outcomes over the whole range of scoops form a curve. The filled point is the single value we observe, and it lies exactly on the person's curve; every other point on the curve is a counterfactual.
+
+ggplot(po_curves, aes(scoops, happiness)) +
+  geom_line(color = "#56B4E9", linewidth = 0.6) +
+  geom_point(
+    data = po_data,
+    aes(scoops_random, happiness_random),
+    color = "#E69F00",
+    size = 2.5
+  ) +
+  facet_wrap(~person, nrow = 2) +
+  labs(x = "scoops of ice cream", y = "happiness")
+```
+
+In @fig-po-cdrf, we show two types of average treatment effects for continuous exposures.
+The blue curves are the individual potential outcome curves.
+In black, we have the average function.
+The first estimand for continuous exposures is the causal dose-response function itself: we estimate the entire curve across some range.
+Alternatively, we could estimate causal contrasts along that curve.
+The orange diamonds are the values at $happiness(\text{1 scoop})$ and $happiness(\text{3 scoops})$, so one potential estimand is the average difference.
+We could consider, for instance, a direct analogue of the average treatment effect among the treated (the average difference in 1 vs. 3 scoops among those who actually had 3 scoops), but unlike binary exposures, we may not have observed enough people at 3 scoops to estimate this well, both statistically and in terms of the necessary assumptions to imbue a causal interpretation.
+On the other hand, we could consider the effect among some *range* of values; for instance, if there is a cutoff we consider important (with toxicity in an exposure, for example), we might consider the effect of $Y(x_2) - Y(x_1)$ among those with $X > x_3$.
+
+```{r}
+#| label: fig-po-cdrf
+#| code-fold: true
+#| fig-cap: >
+#|   The ten potential-outcome curves and their average, the causal dose-response function (CDRF). The diamonds mark the average potential outcomes at one and three scoops; the contrast between any two doses is just two points on the CDRF.
+
+contrast_doses <- c(1, 3)
+
+cdrf_diamonds <- cdrf |>
+  filter(scoops %in% contrast_doses)
+
+contrast_label <- tibble(
+  x = mean(contrast_doses),
+  y = max(cdrf_diamonds$happiness) + 1.5,
+  label = str_c(
+    "E[Y(3)] - E[Y(1)] = ",
+    scales::number(diff(cdrf_diamonds$happiness), accuracy = 0.1)
+  )
+)
+
+ggplot(po_curves, aes(scoops, happiness)) +
+  geom_line(aes(group = id), color = "#56B4E9", alpha = 0.4, linewidth = 0.5) +
+  geom_line(data = cdrf, color = "grey20", linewidth = 1.2) +
+  geom_vline(
+    xintercept = contrast_doses,
+    linetype = "dotted",
+    color = "grey60"
+  ) +
+  geom_point(
+    data = cdrf_diamonds,
+    shape = 23,
+    size = 4,
+    fill = "#E69F00",
+    color = "#E69F00"
+  ) +
+  geom_label(
+    data = contrast_label,
+    aes(x, y, label = label),
+    color = "grey40",
+    size = 3.5,
+    linewidth = NA
+  ) +
+  labs(x = "scoops of ice cream", y = "happiness")
+```
+
+Exchangeability is largely the same for these exposures: when the dose depends on the curve, we do not have exchangeability across levels of the curve.
+For instance, if ice cream lovers (with high values of happiness towards the end of the curve) take more scoops, and we do not control for love-of-ice-cream, then we will get a biased effect.
+@fig-po-cdrf-confounded shows such a curve: the red dashed line is what we would estimate without closing the backdoor path through love of ice cream.
+
+```{r}
+#| label: fig-po-cdrf-confounded
+#| code-fold: true
+#| fig-cap: >
+#|   The same potential-outcome curves, but now people who love ice cream (higher curves) eat more scoops. The observed points no longer trace the CDRF, and a naive fit through them (dashed) is biased away from the true curve (solid).
+
+ggplot(po_curves, aes(scoops, happiness)) +
+  geom_line(aes(group = id), color = "#56B4E9", alpha = 0.3, linewidth = 0.5) +
+  geom_line(data = cdrf, color = "grey20", linewidth = 1.2) +
+  geom_point(
+    data = po_data,
+    aes(scoops_confounded, happiness_confounded),
+    color = "#E69F00",
+    size = 2.5
+  ) +
+  geom_smooth(
+    data = po_data,
+    aes(scoops_confounded, happiness_confounded),
+    method = "lm",
+    formula = y ~ poly(x, 2),
+    se = FALSE,
+    color = "firebrick",
+    linetype = "dashed",
+    linewidth = 0.8
+  ) +
+  labs(x = "scoops of ice cream", y = "happiness")
+```
+
+So, we've discussed exchangeability and consistency, but it is the humble positivity assumption that dooms us on continuous exposures.
+For a continuous exposure, we need to have a probability greater than zero and less than one that any given unit of observation is able to receive that value, *and* we need this to hold within values of the variables that grant us exchangeability, the confounders.
+If we are trying to estimate the entire dose-response function, this is impossible.
+Even for more constrained estimation problems, like the contrast of two points on the curve, it may not be possible for some units of observation to receive a given value (structural positivity violations) or we may not have enough data to have measured it within the levels of the confounders at exactly that level of exposure (stochastic positivity violations).
+We'll come back to investigating positivity problems with `{positively}` later in the chapter.
+
+Let's now transition to some applied examples and explore propensity score weighting for multivalued exposures.
+
+## Calculating propensity scores for continuous exposures
+
+Propensity scores generalize to many other types of exposures, including continuous exposures.
+At its heart, the workflow is the same: we fit a model where the exposure is the outcome and then use that model to weight a second outcome model.
+For continuous exposures, linear regression is the simplest way to create propensities, although, as we will see, the choice in models for continuous exposure weights matters a great deal.
+Instead of probabilities, we use the conditional density function.
+Then, we use this density to weight the outcome model.
+The intuition of these weights is similar to probability-based weights: when the density is small, that means we are seeing something unlikely to occur, so inverting those densities produces a weight that will give the surprising point more emphasis in the outcome model.
+The goal, as before, is to achieve balance and, ultimately, exchangeability.
+
+Let's take a look at an example.
+In the `touringplans` data set, we have information about the posted waiting times for rides.
+We also have a limited amount of data on the observed actual times.
+The question we will consider is this: Do posted wait times for the Seven Dwarfs Mine Train at 8 am affect actual wait times at 9 am?
+Here's our DAG:
+
+```{r}
+#| label: fig-dag-avg-wait
+#| code-fold: true
+#| message: false
+#| warning: false
+#| fig-cap: >
+#|   Proposed DAG for the relationship between posted wait
+#|   in the morning at a particular park and the average
+#|   wait time between 5 pm and 6 pm.
+
+library(tidyverse)
+library(ggdag)
+library(ggokabeito)
+
+
+coord_dag <- list(
+  x = c(season = -1, close = -1, weather = -2, extra = 0, x = 1, y = 2),
+  y = c(season = -1, close = 1, weather = 0, extra = 0, x = 0, y = 0)
+)
+
+labels <- c(
+  extra = "Extra Magic Morning",
+  x = "Average posted wait ",
+  y = "Average actual wait",
+  season = "Ticket Season",
+  weather = "Historic high temperature",
+  close = "Time park closed"
+)
+
+wait_dag <- dagify(
+  y ~ x + close + season + weather + extra,
+  x ~ weather + close + season + extra,
+  extra ~ weather + close + season,
+  coords = coord_dag,
+  labels = labels,
+  exposure = "x",
+  outcome = "y"
+) |>
+  tidy_dagitty() |>
+  node_status()
+
+# curve the edges that would otherwise pass through nodes
+curved_edges <- c("weather -> x", "weather -> y", "extra -> y")
+
+curvatures <- wait_dag |>
+  pull_dag_data() |>
+  filter(direction == "->") |>
+  mutate(
+    curvature = if_else(paste(name, "->", to) %in% curved_edges, 0.2, 0)
+  ) |>
+  pull(curvature)
+
+wait_dag |>
+  ggplot(
+    aes(x, y, xend = xend, yend = yend, color = status)
+  ) +
+  geom_dag_edges_arc(
+    curvature = curvatures,
+    edge_colour = "grey70"
+  ) +
+  geom_dag_point() +
+  geom_dag_label_repel(seed = 42) +
+  scale_color_okabe_ito(na.value = "grey90") +
+  theme_dag() +
+  theme(legend.position = "none") +
+  coord_cartesian(clip = "off") +
+  scale_x_continuous(limits = c(-2.25, 2.25))
+```
+
+In @fig-dag-avg-wait, we're assuming that our primary confounders are when the park closes, historic high temperatures, whether or not the ride has Extra Magic Morning hours, and the ticket season.
+This is the only minimal adjustment set in the DAG, as well.
+The confounders precede the exposure and outcome, and (by definition) the exposure precedes the outcome.
+The average posted wait time is, in theory, a manipulable exposure because the park could post a time different from what they expect.
+
+Let's take a look at the unadjusted relationship between posted and actual wait times.
+In @fig-actual-vs-posted, the actual time is on the Y-axis, and the posted time is on the X-axis.
+The 45 degree dashed line represents equality: the posted time matches the actual time exactly.
+This, apparently, rarely happens.
+Most days sit above the line, meaning the 8 AM posted time understates the actual wait time an hour later.
+The days below it overstate the posted time.
+We have a couple of days which are much higher than the posted time, in particular the one in the upper left corner.
+
+```{r}
+#| label: fig-actual-vs-posted
+#| fig-cap: >
+#|   Average actual wait times at 9 am versus average posted wait times at 8 am for the Seven Dwarfs Mine Train. The dashed line marks equality between the two; days above it waited longer than the earlier posted time suggested.
+
+library(touringplans)
+
+seven_dwarfs_train_2018 |>
+  filter(wait_hour == 8) |>
+  select(park_date, wait_minutes_posted_avg) |>
+  left_join(
+    seven_dwarfs_train_2018 |>
+      filter(wait_hour == 9) |>
+      select(park_date, wait_minutes_actual_avg),
+    by = "park_date"
+  ) |>
+  drop_na(wait_minutes_actual_avg) |>
+  ggplot(aes(wait_minutes_posted_avg, wait_minutes_actual_avg)) +
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    linetype = "dashed",
+    color = "grey60"
+  ) +
+  geom_point(color = "#E69F00", size = 2.5, alpha = 0.7) +
+  coord_fixed() +
+  labs(
+    x = "average posted wait time (minutes)",
+    y = "average actual wait time (minutes)"
+  ) +
+  lims(x = c(0, 150), y = c(0, 150))
+```
+
+The model is similar to the binary exposure case, but we need to use linear regression, as the posted time is a continuous variable.
+As with binary exposures, we use `wt_ate()` with the exposure and the predicted value of the exposure from the propensity model.
+
+```{r}
+#| eval: false
+
+lm(
+  exposure ~ confounder_1 + confounder_2,
+  data = df
+) |>
+  augment(data = df) |>
+  mutate(wts = wt_ate(.fitted, exposure, stabilize = FALSE))
+```
+
+- TODO: discuss the default: for continuous exposures, `wt_ate()` now stabilizes by default (`stabilize = TRUE`), while for binary and categorical exposures the default is still `FALSE`.
+  That is why `stabilize = FALSE` has to be explicit to get the unstabilized weights shown here and in the worked example below, and why `wt_ate()` prints a note that unstabilized weights are not recommended for continuous exposures.
+  The later sentence "just add `stabilize = TRUE`" is right for binary and categorical exposures but is already the default for continuous ones.
+
+This predicted value is, of course, not a probability (as in the case of binary exposures) but on the same scale as the exposure.
+Instead, we use a conditional density function.
+Since we are assuming a normal density (via the OLS), underneath the hood, `wt_ate()` is calling the `dnorm()` function, which calculates the normal density for the `exposure`, using `.fitted` as the mean and `mean(.sigma)` as the SD.
+We'll explore the intuition for this estimate in a moment.
+
+## Diagnostics and stabilization
+
+Continuous exposure weights are very sensitive to both modeling choices and positivity violations.
+These often manifest as extreme weights, an issue that can also affect other types of exposures.
+When some observations have extreme weights, the estimates are *destabilized,* which results in wider confidence intervals.
+We can stabilize them using the marginal distribution of the exposure.
+A common way to calculate the marginal distribution for propensity scores is to use a regression model with no predictors.
+In the case of OLS, this is equivalent to the mean of the exposure.
+
+```{r}
+#| eval: false
+
+# for continuous exposures using OLS regression
+lm(
+  exposure ~ 1,
+  data = df
+) |>
+  augment(data = df) |>
+  mutate(swts = wt_ate(.fitted, exposure, stabilize = TRUE))
+
+# for binary exposures using logistic regression
+glm(
+  exposure ~ 1,
+  data = df,
+  family = binomial()
+) |>
+  augment(type.predict = "response", data = df) |>
+  mutate(swts = wt_ate(.fitted, exposure, stabilize = TRUE))
+```
+
+For continuous exposures, propensity is calling `dnorm()` again, but this time it is for the marginal density function.
+Let's call our previous density `denominator` and this marginal one `numerator`.
+Unstabilized weights calculate `1 / denominator`.
+For stabilized weights, rather than inverting them, we calculate the weights as `numerator / denominator`.
+The idea is the same for binary and categorical exposures, as is the command for the `wt_*()` functions: just add `stabilize = TRUE`.
+This can be a good idea even without particularly extreme weights because it improves the precision of the estimate.
+
+Let's try it out on our posted wait times example.
+First, let's wrangle our data to address our question: do posted wait times at 8 affect actual wait times at 9?
+We'll join the baseline data (all covariates and posted wait time at 8) with the outcome (average actual time).
+We also have a lot of missingness for `wait_minutes_actual_avg`, so we'll drop unobserved values for now.
+
+```{r}
+library(tidyverse)
+library(touringplans)
+eight <- seven_dwarfs_train_2018 |>
+  filter(wait_hour == 8) |>
+  select(-wait_minutes_actual_avg)
+
+nine <- seven_dwarfs_train_2018 |>
+  filter(wait_hour == 9) |>
+  select(park_date, wait_minutes_actual_avg)
+
+wait_times <- eight |>
+  left_join(nine, by = "park_date") |>
+  drop_na(wait_minutes_actual_avg)
+```
+
+First, let's calculate our propensity model.
+We'll fit a model using `lm()` for `wait_minutes_posted_avg` with our covariates, then use the fitted predictions of `wait_minutes_posted_avg` (`.fitted`) to calculate the unstabilized (`wts`) and stabilized (`swts`) weights with `wt_ate()`.
+
+```{r}
+library(broom)
+library(propensity)
+propensity_model <- lm(
+  wait_minutes_posted_avg ~
+    park_close +
+    park_extra_magic_morning +
+    park_temperature_high +
+    park_ticket_season,
+  data = wait_times
+)
+
+wait_times_wts <- propensity_model |>
+  augment(data = wait_times) |>
+  mutate(
+    w_ate = wt_ate(
+      .fitted,
+      wait_minutes_posted_avg,
+      exposure_type = "continuous",
+      stabilize = FALSE
+    ),
+    swts = wt_ate(
+      .fitted,
+      wait_minutes_posted_avg,
+      exposure_type = "continuous",
+      stabilize = TRUE
+    )
+  )
+```
+
+Since we're no longer dealing with probabilities, let's consider what these weights are calculating to improve our intuition about their behavior.
+When we fit $f(\text{posted wait times | the confounders})$, each day gets its own conditional normal curve: the same SD (the residual standard deviation of the model) centered at that day's predicted value (`.fitted`).
+The denominator then is the height of that curve at the day's *observed* posted time.
+If the observed value is close to the center of the curve (so the residual is small), the density is high, so its inverse---the unstabilized weight---is low.
+In @fig-density-anatomy, April 15, 2018 has a spot-on predicted value, but note that even its weight is 34, which would be very high for a binary exposure weight.
+June 23, on the other hand, is into the tails of its conditional density---the prediction was quite wrong---and its weight is an astonishing 5-digit figure.
+Obviously, we do not want a single day to have that big of an influence on the analysis.
+
+```{r}
+#| label: fig-density-anatomy
+#| code-fold: true
+#| fig-cap: >
+#|   The conditional density of posted wait times for four example days, from unsurprising to very surprising. Each day's curve is centered at its fitted value, and all curves share the same SD. The point marks the density at the observed posted wait; its inverse is the day's weight.
+
+denominator_aug <- augment(propensity_model, data = wait_times)
+sigma_denominator <- sqrt(mean(residuals(propensity_model)^2))
+
+daily_densities <- denominator_aug |>
+  mutate(
+    denominator = dnorm(wait_minutes_posted_avg, .fitted, sigma_denominator),
+    wts = 1 / denominator,
+    z = (wait_minutes_posted_avg - .fitted) / sigma_denominator
+  )
+
+example_days <- c(0, 1, 2, max(abs(daily_densities$z))) |>
+  map(\(target) {
+    slice_min(daily_densities, abs(abs(z) - target), n = 1, with_ties = FALSE)
+  }) |>
+  list_rbind() |>
+  distinct(park_date, .keep_all = TRUE) |>
+  mutate(day_label = fct_inorder(str_c(park_date, " (z = ", round(z, 1), ")")))
+
+posted_grid <- seq(
+  min(wait_times$wait_minutes_posted_avg) - 15,
+  max(wait_times$wait_minutes_posted_avg) + 15,
+  length.out = 400
+)
+
+density_curves <- example_days |>
+  select(day_label, .fitted) |>
+  crossing(posted = posted_grid) |>
+  mutate(density = dnorm(posted, .fitted, sigma_denominator))
+
+density_labels <- example_days |>
+  mutate(
+    label = str_c(
+      "f(a | l) = ",
+      format(
+        signif(denominator, 2),
+        scientific = FALSE,
+        trim = TRUE,
+        drop0trailing = TRUE
+      ),
+      "\nw = 1 / f = ",
+      scales::comma(wts, accuracy = 1)
+    ),
+    x = max(posted_grid) - 3,
+    y = dnorm(0, 0, sigma_denominator) * 0.95
+  )
+
+ggplot(density_curves, aes(posted, density)) +
+  geom_area(fill = "#E69F00", alpha = 0.3) +
+  geom_line(color = "#E69F00", linewidth = 0.7) +
+  geom_vline(
+    data = example_days,
+    aes(xintercept = .fitted),
+    color = "grey70",
+    linetype = "dotted"
+  ) +
+  geom_segment(
+    data = example_days,
+    aes(
+      x = wait_minutes_posted_avg,
+      xend = wait_minutes_posted_avg,
+      y = 0,
+      yend = denominator
+    ),
+    color = "grey40"
+  ) +
+  geom_point(
+    data = example_days,
+    aes(wait_minutes_posted_avg, denominator),
+    color = "grey20",
+    size = 3
+  ) +
+  geom_label(
+    data = density_labels,
+    aes(x, y, label = label),
+    hjust = 1,
+    vjust = 1,
+    color = "grey40",
+    size = 3.5,
+    linewidth = NA
+  ) +
+  facet_wrap(~day_label) +
+  labs(
+    x = "average posted wait time (minutes)",
+    y = "conditional density"
+  )
+```
+
+When we use unstabilized weights, we end up with several extreme weights:
+
+```{r}
+#| label: fig-hist-sd-unstable
+#| fig-cap: >
+#|   A histogram of the inverse probability weights for posted waiting time. Weights for continuous exposures are prone to extreme values, which can unstabilize estimates and variance. The X-axis is on the log scale.
+
+wait_times_wts |>
+  ggplot(aes(w_ate)) +
+  geom_histogram(fill = "#E69F00", color = "white", bins = 50) +
+  scale_x_log10(name = "weights")
+```
+
+For stabilized weights, the numerator is also a height: the marginal density.
+As opposed to the conditional density (the denominator), this curve is the same for everyone.
+Stabilized weights are thus the ratio of the heights of the two density curves (@fig-stabilized-heights).
+When these two curves are close, we tend to get small weights.
+When a value is plausible marginally but surprising given the values of its confounders, we tend to get large weights.
+June 23 is surprising for both, but the density is so low for the conditional that we still get a weight of 37.5.
+
+```{r}
+#| label: fig-stabilized-heights
+#| code-fold: true
+#| fig-cap: >
+#|   The stabilized weight as a ratio of two heights. The marginal density (dashed) is identical in every panel; the conditional density shifts with each day's fitted value. At the observed posted wait (vertical line), the stabilized weight is the marginal height divided by the conditional height.
+
+mu_marginal <- mean(wait_times$wait_minutes_posted_avg)
+sigma_numerator <- sqrt(
+  mean((wait_times$wait_minutes_posted_avg - mu_marginal)^2)
+)
+
+example_days_stabilized <- example_days |>
+  left_join(
+    wait_times_wts |> select(park_date, swts),
+    by = "park_date"
+  ) |>
+  mutate(
+    numerator = dnorm(wait_minutes_posted_avg, mu_marginal, sigma_numerator)
+  )
+
+overlay_curves <- example_days |>
+  select(day_label, .fitted) |>
+  crossing(posted = posted_grid) |>
+  mutate(
+    conditional = dnorm(posted, .fitted, sigma_denominator),
+    marginal = dnorm(posted, mu_marginal, sigma_numerator)
+  ) |>
+  pivot_longer(
+    c(conditional, marginal),
+    names_to = "density_type",
+    values_to = "density"
+  )
+
+height_points <- example_days_stabilized |>
+  select(
+    day_label,
+    wait_minutes_posted_avg,
+    conditional = denominator,
+    marginal = numerator
+  ) |>
+  pivot_longer(
+    c(conditional, marginal),
+    names_to = "density_type",
+    values_to = "density"
+  )
+
+swts_labels <- example_days_stabilized |>
+  mutate(
+    label = str_c(
+      "numerator = ",
+      format(
+        signif(numerator, 2),
+        scientific = FALSE,
+        trim = TRUE,
+        drop0trailing = TRUE
+      ),
+      "\ndenominator = ",
+      format(
+        signif(denominator, 2),
+        scientific = FALSE,
+        trim = TRUE,
+        drop0trailing = TRUE
+      ),
+      "\nswt = ",
+      scales::number(as.numeric(swts), accuracy = 0.1)
+    ),
+    x = max(posted_grid) - 3,
+    y = dnorm(0, 0, sigma_denominator) * 0.95
+  )
+
+ggplot(overlay_curves, aes(posted, density, color = density_type)) +
+  geom_vline(
+    data = example_days_stabilized,
+    aes(xintercept = wait_minutes_posted_avg),
+    color = "grey70",
+    linetype = "dashed"
+  ) +
+  geom_line(aes(linetype = density_type), linewidth = 0.7) +
+  geom_point(
+    data = height_points,
+    aes(wait_minutes_posted_avg, density),
+    size = 3
+  ) +
+  geom_label(
+    data = swts_labels,
+    aes(x, y, label = label),
+    inherit.aes = FALSE,
+    hjust = 1,
+    vjust = 1,
+    color = "grey40",
+    size = 3.2,
+    linewidth = NA
+  ) +
+  scale_color_manual(
+    values = c(conditional = "#E69F00", marginal = "#0072B2"),
+    name = NULL
+  ) +
+  scale_linetype_manual(
+    values = c(conditional = "solid", marginal = "dashed"),
+    name = NULL
+  ) +
+  facet_wrap(~day_label) +
+  labs(
+    x = "average posted wait time (minutes)",
+    y = "density"
+  )
+```
+
+When we look at all the days, the marginal curve is approximately the average of all the conditional ones.
+A day can also be rare in the marginal distribution but expected in the conditional.
+The marginal curve also demarcates when weights are above or below one (the points above the marginal curve are below one, while the points under it are above one).
+June 23 remains unusual for being so far in the tails of both the marginal and conditional curves.
+
+```{r}
+#| label: fig-density-family
+#| code-fold: true
+#| fig-cap: >
+#|   A sample of the conditional density curves for individual days, with the marginal density drawn on top. Each point marks a day's observed posted wait on its own conditional curve, colored by its stabilized weight.
+
+set.seed(2025)
+sampled_days <- wait_times_wts |>
+  slice_sample(n = 40) |>
+  bind_rows(slice_max(wait_times_wts, swts, n = 1)) |>
+  distinct(park_date, .keep_all = TRUE) |>
+  mutate(
+    denominator = dnorm(wait_minutes_posted_avg, .fitted, sigma_denominator)
+  )
+
+conditional_curves <- sampled_days |>
+  select(park_date, .fitted) |>
+  crossing(posted = posted_grid) |>
+  mutate(density = dnorm(posted, .fitted, sigma_denominator))
+
+marginal_curve <- tibble(
+  posted = posted_grid,
+  density = dnorm(posted, mu_marginal, sigma_numerator)
+)
+
+marginal_label <- tibble(
+  x = mu_marginal,
+  y = dnorm(mu_marginal, mu_marginal, sigma_numerator),
+  label = "marginal f(a)"
+)
+
+ggplot(conditional_curves, aes(posted, density)) +
+  geom_line(
+    aes(group = park_date),
+    color = "#E69F00",
+    alpha = 0.25,
+    linewidth = 0.4
+  ) +
+  geom_line(data = marginal_curve, color = "grey25", linewidth = 1) +
+  geom_point(
+    data = slice_max(sampled_days, swts, n = 1),
+    aes(wait_minutes_posted_avg, denominator),
+    color = "firebrick",
+    size = 3.8
+  ) +
+  geom_point(
+    data = sampled_days,
+    aes(wait_minutes_posted_avg, denominator, color = swts),
+    size = 2.5
+  ) +
+  geom_rug(
+    data = sampled_days,
+    aes(x = wait_minutes_posted_avg),
+    inherit.aes = FALSE,
+    alpha = 0.5,
+    length = unit(0.02, "npc")
+  ) +
+  geom_text(
+    data = slice_max(sampled_days, swts, n = 1),
+    aes(wait_minutes_posted_avg, denominator, label = park_date),
+    color = "firebrick",
+    size = 3.5,
+    hjust = 0.5,
+    nudge_x = 4,
+    nudge_y = 0.002
+  ) +
+  geom_label(
+    data = marginal_label,
+    aes(x, y, label = label),
+    vjust = -0.3,
+    color = "grey25",
+    size = 3.5,
+    linewidth = NA
+  ) +
+  scale_color_viridis_c(
+    transform = "log10",
+    name = "stabilized weight",
+    labels = scales::label_comma()
+  ) +
+  labs(
+    x = "average posted wait time (minutes)",
+    y = "density"
+  )
+```
+
+We can see why this model is prone to extreme weights when we map the standardized residuals (`z`) to the weights they produce, as in @fig-weight-vs-surprise.
+This is a similar idea to the tilting functions discussed in @sec-estimands: the weight is a function of standardized residuals, a measure of how surprising the observation is given the covariates in the regression.
+For unstabilized weights, the log-weight is a parabola.
+Every day falls along the curve, and its lowest point is far from 1.
+For stabilized weights, there is no longer a single curve; the numerator instead depends on where the day's predicted value sits on the marginal curve.
+Stabilized weights for this model can still produce pretty high weights, though, so we might be better off making different modeling assumptions, such as using a t-distribution that allows for fatter tails where we can expect higher wait times more often.
+
+```{r}
+#| label: fig-weight-vs-surprise
+#| code-fold: true
+#| fig-cap: >
+#|   The weight as a function of standardized surprise, the number of SDs between the observed and fitted posted wait. Points are observed days. The unstabilized weight is a function of surprise alone. The stabilized weight also depends on where the day's fitted value falls in the marginal distribution, shown here for three fitted-value percentiles.
+
+panel_levels <- c(
+  "unstabilized weight: 1 / f(a | l)",
+  "stabilized weight: f(a) / f(a | l)"
+)
+
+day_weights <- wait_times_wts |>
+  mutate(
+    z = (wait_minutes_posted_avg - .fitted) / sigma_denominator
+  )
+
+z_max <- max(abs(day_weights$z)) * 1.05
+z_grid <- seq(-z_max, z_max, length.out = 400)
+
+unstabilized_curve <- tibble(
+  z = z_grid,
+  value = 1 / dnorm(z * sigma_denominator, 0, sigma_denominator),
+  panel = factor(panel_levels[[1]], levels = panel_levels)
+)
+
+stabilized_curves <- expand_grid(
+  z = z_grid,
+  tibble(
+    fitted_label = fct_inorder(
+      c("25th percentile day", "median day", "75th percentile day")
+    ),
+    fitted = quantile(day_weights$.fitted, c(0.25, 0.5, 0.75))
+  )
+) |>
+  mutate(
+    value = dnorm(
+      fitted + z * sigma_denominator,
+      mu_marginal,
+      sigma_numerator
+    ) /
+      dnorm(z * sigma_denominator, 0, sigma_denominator),
+    panel = factor(panel_levels[[2]], levels = panel_levels)
+  )
+
+day_points <- bind_rows(
+  day_weights |>
+    transmute(z, value = as.numeric(w_ate), panel = panel_levels[[1]]),
+  day_weights |>
+    transmute(z, value = as.numeric(swts), panel = panel_levels[[2]])
+) |>
+  mutate(panel = factor(panel, levels = panel_levels))
+
+ggplot(mapping = aes(z, value)) +
+  geom_hline(yintercept = 1, color = "grey70", linetype = "dotted") +
+  geom_point(data = day_points, alpha = 0.3, size = 1, color = "grey30") +
+  geom_line(data = unstabilized_curve, color = "grey20", linewidth = 0.7) +
+  geom_line(
+    data = stabilized_curves,
+    aes(color = fitted_label),
+    linewidth = 0.7
+  ) +
+  facet_wrap(~panel, ncol = 1, scales = "free_y") +
+  scale_y_log10(labels = scales::label_comma()) +
+  scale_color_manual(
+    values = c("#E69F00", "#56B4E9", "#009E73"),
+    name = NULL
+  ) +
+  labs(
+    x = "standardized surprise: z = (observed - fitted) / sd",
+    y = NULL
+  )
+```
+
+When we compare the exposure---average posted wait times---to the stabilized weights, the weights are much less extreme than before.
+Stabilized weights should have a mean close to 1 (in this example, it is `r round(mean(wait_times_wts$swts), digits = 2)`); when that is the case, then the sum of the weights is equal to the original sample size (although its effective sample size may not be).
+If the mean is far from 1, we may have issues with model misspecification or positivity violations [@hernan2021].
+
+```{r}
+#| label: fig-stabilized-wts-scatter
+#| fig-cap: >
+#|   A scatter of the stabilized inverse probability weights for posted waiting time vs. posted waiting times. Days with more values of `wait_minutes_posted_avg` farther from the mean appear to be downweighted, with a few exceptions. The most unusual weight is for June 23, 2018.
+
+ggplot(wait_times_wts, aes(wait_minutes_posted_avg, swts)) +
+  geom_point(size = 3, color = "grey80", alpha = 0.7) +
+  geom_point(
+    data = function(x) filter(x, swts > 10),
+    color = "firebrick",
+    size = 3
+  ) +
+  geom_text(
+    data = function(x) filter(x, swts > 10),
+    aes(label = park_date),
+    size = 5,
+    hjust = 0,
+    nudge_x = -15.5,
+    color = "firebrick"
+  ) +
+  scale_y_log10() +
+  labs(x = "Average Posted Wait", y = "Stabilized Weights")
+```
+
+The day itself seems unremarkable, outside of the fact that the posted wait time was very high (@tbl-extreme-wt-day).
+Even the actual wait time was much lower!
+Since our model predicted a much lower posted wait time than observed, this date was upweighted even with stabilization.
+
+```{r}
+#| label: tbl-extreme-wt-day
+#| code-fold: true
+#| tbl-cap: >
+#|   The day with an extreme stabilized weight, June 23, 2018. The posted wait time was far higher than both the model's fitted value and the actual wait time an hour later, despite otherwise unremarkable covariate values.
+
+wait_times_wts |>
+  filter(swts > 10) |>
+  select(
+    park_date,
+    wait_minutes_posted_avg,
+    .fitted,
+    park_close,
+    park_extra_magic_morning,
+    park_temperature_high,
+    park_ticket_season,
+    wait_minutes_actual_avg
+  ) |>
+  gt::gt() |>
+  gt::cols_label(
+    park_date = "Date",
+    wait_minutes_posted_avg = "Posted",
+    wait_minutes_actual_avg = "Actual",
+    .fitted = "Fitted",
+    park_close = "Close",
+    park_extra_magic_morning = "EMM",
+    park_temperature_high = "Temp (F)",
+    park_ticket_season = "Season"
+  )
+```
+
+This evidence together suggests that modeling the densities using conditional normal densities, even when stabilized, might not be correctly specified.
+
+- the normal is a strong claim about the residuals: a posted wait nearly four SDs from its prediction is all but impossible, which is why June 23 gets such an enormous weight
+- `wt_ate()` takes a `.density` argument; the default is `"normal"`, and `"laplace"` and `dens_t()` put more mass in the tails, with the t heavier the smaller its degrees of freedom
+- both densities in the ratio are evaluated on the standardized residual, so the propensity model does not change, only the curve read at each day's residual
+
+```{r}
+wait_times_wts <- wait_times_wts |>
+  mutate(
+    swts_laplace = wt_ate(
+      .fitted,
+      wait_minutes_posted_avg,
+      exposure_type = "continuous",
+      stabilize = TRUE,
+      .density = "laplace"
+    ),
+    swts_t = wt_ate(
+      .fitted,
+      wait_minutes_posted_avg,
+      exposure_type = "continuous",
+      stabilize = TRUE,
+      .density = dens_t(df = 3)
+    )
+  )
+
+wait_times_wts |>
+  select(swts, swts_laplace, swts_t) |>
+  mutate(across(everything(), as.numeric)) |>
+  pivot_longer(everything(), names_to = "weights") |>
+  summarize(
+    mean = mean(value),
+    max = max(value),
+    ess = halfmoon::ess(value),
+    .by = weights
+  )
+```
+
+- the maximum stabilized weight falls from 38 to about 3 under either family, and the ESS rises from 7 days to about 60
+- June 23: 38 under the normal, 2.4 under the Laplace, 2.3 under the t
+- @fig-weights-vs-residual: the normal weight explodes as the standardized surprise grows, while the Laplace and t weights grow slowly enough that no single day dominates
+
+```{r}
+#| label: fig-weights-vs-residual
+#| code-fold: true
+#| fig-cap: >
+#|   Each day's stabilized weight against its standardized surprise, the number of SDs between the observed and fitted posted wait, under three density families. The propensity model is the same in every panel; only the density read at each residual changes. The normal weight explodes in the tails, with June 23 near 40, while the Laplace and t weights never exceed about 3.
+
+wait_times_wts |>
+  mutate(z = (wait_minutes_posted_avg - .fitted) / sigma_denominator) |>
+  select(z, normal = swts, Laplace = swts_laplace, t = swts_t) |>
+  mutate(across(-z, as.numeric)) |>
+  pivot_longer(-z, names_to = "density", values_to = "weight") |>
+  mutate(density = fct_inorder(density)) |>
+  ggplot(aes(z, weight)) +
+  geom_hline(yintercept = 1, color = "grey70", linetype = "dotted") +
+  geom_point(alpha = 0.6, color = "#0072B2") +
+  facet_wrap(~density, nrow = 1) +
+  scale_y_log10() +
+  labs(
+    x = "standardized surprise: z = (observed - fitted) / sd",
+    y = "stabilized weight"
+  )
+```
+
+- heavier tails are a clear improvement; the t weights are the main propensity-based weights from here on
+- TODO: the next sentence says "instead of trying a different model", but we just did; the pivot needs to be that the families disagree about the answer (see the bootstrap) and nothing in the data picks one
+
+Instead of trying a different model, let's take a different approach: optimizing the weights directly.
+
+`{balancing}` supports continuous and categorical exposures, so let's try a few approaches.
+First, entropy weights.
+
+```{r}
+library(balancing)
+wait_times <- wait_times |>
+  left_join(
+    wait_times_wts |> select(park_date, swts, swts_laplace, swts_t),
+    by = "park_date"
+  ) |>
+  # convert to numeric hours for the solver
+  mutate(park_close_hrs = as.numeric(park_close) / 3600)
+
+entropy_fit <- balance(
+  wait_times,
+  wait_minutes_posted_avg,
+  c(
+    park_close_hrs,
+    park_extra_magic_morning,
+    park_temperature_high,
+    park_ticket_season
+  ),
+  method = bw_entropy(),
+  estimand = "ate"
+)
+
+entropy_fit
+```
+
+The entropy weights fail to converge!
+This suggests we might also be having problems with positivity, because we are no longer making modeling assumptions.
+Since we are having a bit of trouble with stability, let's try two types of weights that are well-suited to that problem: covariate-balancing propensity scores (CBPS) and stabilized balancing weights (SBW).
+The first essentially fits a propensity score (without a model) while making sure it meets balance requirements, and the second makes sure the weights, in addition to being well-balanced, are stable.
+
+```{r}
+cbps_fit <- balance(
+  wait_times,
+  wait_minutes_posted_avg,
+  c(
+    park_close_hrs,
+    park_extra_magic_morning,
+    park_temperature_high,
+    park_ticket_season
+  ),
+  method = bw_cbps(),
+  estimand = "ate"
+)
+
+sbw_fit <- balance(
+  wait_times,
+  wait_minutes_posted_avg,
+  c(
+    park_close_hrs,
+    park_extra_magic_morning,
+    park_temperature_high,
+    park_ticket_season
+  ),
+  method = bw_sbw(),
+  estimand = "ate",
+  constraints = balance_terms(tolerance = 0.05)
+)
+```
+
+Both converge.
+Let's also fit energy-optimized weights for good measure, then add all the weights to the data set.
+
+```{r}
+energy_fit <- balance(
+  wait_times,
+  wait_minutes_posted_avg,
+  c(
+    park_close_hrs,
+    park_extra_magic_morning,
+    park_temperature_high,
+    park_ticket_season
+  ),
+  method = bw_energy(),
+  estimand = "ate"
+)
+
+wait_times <- wait_times |>
+  mutate(
+    w_cbps = weights(cbps_fit),
+    w_energy = weights(energy_fit),
+    w_sbw = weights(sbw_fit)
+  )
+```
+
+All three optimization-based weights have lower maximum weights and means of about 1, with SBW having the lowest maximum weight (as expected from what it tries to optimize).
+
+- TODO: rewrite against the t weights: their max is 2.6 with a mean of 0.75, below all three optimization weights (SBW 3.4, energy 5.5, CBPS 6.6), so the comparison is no longer about the IPW max
+
+```{r}
+wait_times |>
+  select(swts_t, w_cbps, w_energy, w_sbw) |>
+  mutate(across(everything(), as.numeric)) |>
+  pivot_longer(everything(), names_to = "weight") |>
+  summarize(
+    mean = mean(value),
+    max = max(value),
+    .by = weight
+  )
+```
+
+Now let's look at the balance.
+For a continuous exposure, we can look at absolute weighted correlations and energy.
+For weighted correlations, the rule of thumb is similar to SMDs: a correlation of less than 0.1 is considered balanced, although we suggest taking the same precaution with this rule as with SMDs.
+It's just a guideline!
+
+When we look at the balance plots, the stabilized ATE weights are having a rough time in terms of both balance and energy.
+
+- TODO: rewrite for the t weights: several correlations stay above 0.1 (park close 0.30, extra magic morning 0.35, regular 0.15, value -0.26) and the energy distance is 3.6, essentially the observed 3.6, rather than the normal weights' 111
+
+```{r}
+#| label: fig-bal-continuous
+#| fig-cap: >
+#|   Balance for the continuous exposure across weighting schemes: weighted exposure-covariate correlations (left) and the overall multivariate energy distance (right). The t-density stabilized IPW weights improve some correlations but leave several above the guideline, with an energy distance close to the observed data's; the three optimization-based schemes shrink the correlations toward zero.
+
+library(halfmoon)
+
+bal <- check_balance(
+  wait_times,
+  c(
+    park_close_hrs,
+    park_extra_magic_morning,
+    park_temperature_high,
+    park_ticket_season
+  ),
+  .exposure = wait_minutes_posted_avg,
+  .weights = c(swts_t, w_cbps, w_energy, w_sbw),
+  .metrics = c("correlation", "energy"),
+  exposure_type = "continuous"
+)
+
+plot_balance(bal)
+```
+
+Clearly, in terms of balance, it's between the three optimization weights.
+Let's remove the observed and `swts_t` rows so we can compare more easily.
+In @fig-bal-optimization, we see that CBPS gives us perfect balance, but it has the worst energy of the three.
+Conversely, energy weights struggle with balance but give us the lowest energy.
+SBW gives us somewhere between the two.
+These differences emerge from what each set of weights optimizes.
+
+```{r}
+#| label: fig-bal-optimization
+#| fig-cap: >
+#|   The same balance metrics for the three optimization-based weighting schemes alone; note the much smaller scale than the previous figure. CBPS drives the individual exposure-covariate correlations to essentially zero but has the largest multivariate energy distance, while energy balancing does the reverse, leaving a sizable correlation with Extra Magic Morning.
+
+bal |>
+  filter(method %notin% c("observed", "swts_t")) |>
+  plot_balance()
+```
+
+When we're comparing weights, another useful perspective is the effective sample size, which helps us understand the precision we will see.
+Here, we'll look at ESS for `wait_minutes_posted_avg` by quartile.
+
+@fig-ess-continuous shows some interesting results.
+All but energy show poor ESS in the upper quartile of posted wait times, where we have more variability in the other weights.
+Energy weights appear to be the most consistent across the distribution of posted wait times.
+
+- TODO: rewrite for the t weights: they keep 68% of the top quartile's effective size; only CBPS (14%) and SBW (10%) collapse there, and the t and energy weights are the most consistent across quartiles
+
+```{r}
+#| label: fig-ess-continuous
+#| fig-cap: >
+#|   Effective sample size by quartile of posted wait time under each weighting scheme, as a percentage of the observed days in that quartile. The top quartile pays the steepest price: CBPS and SBW keep less than 15% of its effective size, while the t-density stabilized IPW and energy weights retain most of it across all four quartiles.
+
+ess <- check_ess(
+  wait_times,
+  .weights = c(swts_t, w_cbps, w_energy, w_sbw),
+  .exposure = wait_minutes_posted_avg,
+  n_tiles = 4
+)
+
+plot_ess(ess)
+```
+
+## Causal assumptions for continuous exposures
+
+Clearly, we are seeing a few issues with these weights.
+Let's get back to first principles and consider this problem from the perspective of the causal assumptions.
+
+Exchangeability is roughly the same as for binary exposures: if our DAG is correct, we can identify an adjustment set that will give us conditional exchangeability.
+
+Positivity is *also* roughly the same, except that the nature of continuous exposures is such that we are guaranteed to have no observations at *some* point across the distribution within the covariate space.
+Positivity is always important to consider, but for continuous exposures it will likely play an important role in the type of causal questions you can answer.
+`{positively}` supports continuous and categorical exposures.
+For continuous exposures, `check_positivity()` runs four diagnostics: PoRT, effective data points by intervention level, hat values against a permutation null, and high-density overlap ratios.
+First, we'll get an overview of potential issues with `sniff_violations()`, then look at each diagnostic individually.
+
+```{r}
+library(positively)
+
+set.seed(2025)
+pos <- check_positivity(
+  wait_times,
+  wait_minutes_posted_avg,
+  c(
+    park_close_hrs,
+    park_extra_magic_morning,
+    park_temperature_high,
+    park_ticket_season
+  ),
+  exposure_type = "continuous",
+  # calculate a finer range for effective data points
+  args = list(edp = list(values = seq(5, 80, by = 5)))
+)
+
+pos
+sniff_violations(pos)
+```
+
+It seems we have numerous subgroups that have no days observed with select ranges of posted wait times.
+
+```{r}
+tidy(pos$port) |>
+  filter(low_support) |>
+  select(subgroup, exposure_level, n, prevalence)
+```
+
+The hat values test also indicates positivity violations.
+Hat values are based on a common diagnostic of regression that you might have seen, leverage.
+They measure how far certain covariate combinations are from the observed data by looking at how much leverage they would put on a linear model.
+The hat test, proposed by @TODO-cite, compares the observed leverage profile against a permuted version where there should be a null relationship.
+In @fig-pos-hat-values, the solid red line represents the observed leverage.
+It's far from the null, indicating real positivity issues.
+
+```{r}
+#| label: fig-pos-hat-values
+#| fig-cap: >
+#|   The observed hat-value (leverage) summary for the exposure-covariate combinations compared against a permutation null in which posted wait time is independent of the confounders. The observed leverage (solid line) sits far beyond the null distribution and its 95th percentile (dashed line), a signal of positivity problems.
+
+autoplot(pos$hat_values, type = "null")
+```
+
+PoRT and hat values tell us about the location and severity of positivity violations, respectively.
+For continuous exposures, it can also be helpful to understand where there are positivity issues along the range of the exposure.
+Two other metrics help us with that.
+Effective data points (EDP), proposed by @TODO-cite, represent how much data support there is for a given intervention point.
+That is to say, if we set $X=x$, it tells us how much support we have in the data to analyze $x$.
+Unfortunately, EDP is a relative measure, so it doesn't tell us about sample size, but it can be very helpful to understand where along the range of the exposure we have good support.
+The result is by observation: we get a measure of effective data points for every row in the dataset by intervention value.
+For instance, if we have 100 rows of data and want to compare two continuous values, we would get 200 rows of EDP.
+As such, we can analyze both specific individuals (which may give us a clue about structural positivity violations) and the distributions (which help us understand how well we can estimate an intervention overall).
+
+@fig-pos-edp shows us box plots across a sequence of values across posted wait time.
+Note that these box plots use 95% and 5% as the boundaries of the box instead of the usual interquartile range.
+This shows that setting all days to 30 minutes is relatively well supported, even though there are some days for which that value is not.
+Towards the higher end of the distribution, most interventions have very low support in the data.
+It will be very hard, for instance, to compare setting each day to 70 minutes to another intervention.
+
+```{r}
+#| label: fig-pos-edp
+#| fig-cap: >
+#|   Effective data points (EDP) across intervention values of posted wait time. Each boxplot summarizes, across days, how much observed support surrounds a day when it is moved to that intervention value. Higher posted wait times have far fewer effective data points.
+
+autoplot(pos$edp)
+```
+
+Non-overlap ratios, proposed by @TODO-cite, are based on a high-density region (HDR) calculation.
+This asks whether the 95% range of the density includes the intervention.
+The non-overlap ratio is then the share of days whose conditional HDR excludes the given intervention level.
+The closer to 0, the better the support.
+
+@fig-pos-hdr shows us that we only have sound support across the days in 2018 in a very small range in the 30s.
+As we decrease minutes, we gradually lose support.
+As we increase minutes, we *drastically* lose support.
+This tells us that we need to be careful about which interventions we pick.
+It also suggests that estimating the entire dose-response curve will be very difficult.
+
+```{r}
+#| label: fig-pos-hdr
+#| fig-cap: >
+#|   The highest-density-region (HDR) non-overlap ratio across target posted wait times. For each target value, the ratio is the share of days whose conditional highest-density region excludes that value. Support is strongest near typical posted waits and degrades toward the extremes, especially for high target wait times.
+
+autoplot(pos$hdr)
+```
+
+We've considered now exchangeability and positivity for this problem.
+Consistency is also largely the same as binary exposures: we ask whether $Y(X=x)$ for some $x$ (either point contrasts or a range) is consistent.
+In our case, it seems there is one way to post wait time before a ride, so multiple treatments is not a particular issue.
+We *could* see interference if posted wait time on one day affects actual wait time on another day.
+For continuous exposures, it's helpful to think about the feasible interventions.
+For Disney, any intervention is feasible.
+They are completely in control of the exposure and can post whatever expected wait time they want!
+For other exposures, this may not be the case.
+For instance, if we are studying smoking cessation, we are unlikely to be able to reduce smoking by an exact number of cigarettes.
+So reduction may be a range of exposures, and we have to ask whether that range affects the potential outcomes consistently across its values.
+
+## Estimands
+
+We've touched on two common estimands already: point-contrasts and the causal dose-response function.
+Both of these are average treatment effects: we set a given intervention value ($X=x$) for *everyone*.
+In the case of contrasts, we are then comparing two or more values.
+For the CDRF, we are looking at the interventions across the entire range we are interested in.
+If we estimate a causal effect of a continuous exposure on the linear scale, then the slope is both a contrast and a CDRF.
+The contrast is for any 1-unit increase, because the effect is linear.
+Relatedly, the CDRF is also linear and thus compactly described by the slope and intercept.
+
+::: {.callout-note}
+Even if an effect is modeled non-linearly, we can use `{marginaleffects}`'s `slopes()` function to calculate the slope at a given point along the causal dose-response function, although it likely won't be constant across the range of the function the way a linear result will.
+We'll see more about this approach in @sec-g-comp.
+:::
+
+However, as we saw, these estimands can face problems with positivity with continuous exposures, because it is often the case that there is a positivity violation for some subset of the population at that intervention level.
+As such, many recent developments in estimands for continuous exposure reckon with not the target population but with the intervention itself.
+
+The most common alternative interventions are modified treatment policies.
+These interventions contrast the observed values with a hypothetical, relative intervention.
+For instance, in the Disney data, we could ask the question: what would the effect on actual wait times an hour later be if we set the posted wait times 5 minutes higher than we would have?
+Then, our average treatment effect is $Y(X=x_{obs} + 5) - Y(X=x_{obs})$.
+Modified treatment policies have advantages in terms of positivity because there is likely more support for a *nearby* intervention than a far away one.
+In some cases, such an intervention can be more feasible.
+For instance, in a study of income, it may be easier to imagine a mechanism where we add $5,000 of income to a household given their usual income as opposed to setting *all* households to a specific income level.
+On the other hand, modified treatment policies also require knowledge about the observed exposure level, which may not always be practical.
+In the case of posted wait times, we can imagine that there is some algorithm at Disney that estimates the wait time.
+Here, it is easy to intervene in a relative way.
+We could ask what would happen if we added some amount of minutes, or reduced it by some percentage.
+We can even imagine a conditional treatment policy, such as "Add 5 minutes, unless the algorithm estimates an hour or more wait time, in which case do not modify".
+
+## Fitting the outcome model
+
+Let's now turn to estimating the causal effect.
+Even though we clearly have positivity issues, we will attempt to estimate the linear ATE, a 1 minute increase in posted wait time.
+We'll try to estimate the causal dose-response non-linearly, as well, and then in @sec-g-comp, we will try a modified treatment plan.
+
+This section is quite simple, because it is identical for all types of exposures: we use the weights we generated in an outcome model.
+Then, we can either bootstrap the result, or, if it is supported, use `ipw()` to calculate the correct standard error.
+For the linear model, let's consider a ten minute increase in posted wait time.
+So, our causal estimate is that for every ten minute increase in posted wait time, we see a 3 minute reduction in actual wait time.
+
+- TODO: rewrite for the t weights: the estimate is now about a tenth of a minute less actual wait per ten minute increase, with a CI from a 3.5 minute reduction to a 3.2 minute increase; the normal weights give the 3 minute reduction
+
+```{r}
+outcome_mod <- lm(
+  wait_minutes_actual_avg ~ wait_minutes_posted_avg,
+  data = wait_times,
+  weights = swts_t
+)
+
+ipw_slope <- ipw(propensity_model, outcome_mod)
+
+# scale to a ten-minute increase in posted wait time
+tidy(ipw_slope, conf.int = TRUE) |>
+  mutate(
+    across(c(estimate, std.error, conf.low, conf.high), \(x) x * 10)
+  ) |>
+  select(-term, -statistic)
+```
+
+Adding a spline allows us to estimate the causal dose-response function non-linearly.
+While that *does* seem like the right choice here, interpreting the coefficients of the spline is difficult.
+The causal effect is no longer marginal.
+We'll wait until @sec-g-comp to interpret these, when we have better tools to do so.
+
+```{r}
+library(splines)
+
+curve_mod <- lm(
+  wait_minutes_actual_avg ~ ns(wait_minutes_posted_avg, 3),
+  data = wait_times,
+  weights = swts_t
+)
+
+ipw(propensity_model, curve_mod, .data = wait_times) |>
+  # the causal effect is no longer marginal!
+  tidy(effects = "conditional")
+```
+
+Now, let's take a look at the balancing weights.
+Unfortunately, the nature of the optimization routine for continuous exposures for most methods means that we cannot use M-estimation to calculate the standard errors.
+We can with entropy weights, but that one did not converge!
+So, *using* the weights is identical (we just include them in the `weights` argument), but we'll need the bootstrap to calculate the uncertainty.
+
+```{r}
+cbps_outcome <- lm(
+  wait_minutes_actual_avg ~ wait_minutes_posted_avg,
+  data = wait_times,
+  weights = w_cbps
+)
+
+# the naive standard errors are wrong, so just look at the point estimate
+tidy(cbps_outcome) |>
+  filter(term == "wait_minutes_posted_avg") |>
+  select(term, estimate) |>
+  mutate(estimate = estimate * 10)
+```
+
+Let's look at the bootstrapped results for all four fits, using the same approach we took in @sec-bootstrap with the weights re-estimated on each resample.
+But we see some strange things in @tbl-cont-weights-effects.
+The estimates from the bootstrap procedures are different from the estimates for the stabilized ATE weights and the CBPS weights.
+It shouldn't be.
+In fact, the estimate for the stabilized weights isn't even inside the confidence intervals!
+
+- TODO: rewrite for six fits: the bootstrap estimates for the normal-density stabilized weights and CBPS differ from their outcome-model estimates, and the normal row's estimate isn't inside its interval.
+  while the t and Laplace rows are more normal than the normal-density weights, the point estimates are still a little different from their outcome model estimates
+
+```{r}
+#| label: boot-effects
+#| code-fold: true
+#| message: false
+#| warning: false
+#| cache: true
+
+library(rsample)
+
+fit_ipw <- function(.split, .density = "normal", ...) {
+  # get bootstrapped data frame
+  .df <- as.data.frame(.split)
+
+  # fit propensity score model
+  propensity_model <- lm(
+    wait_minutes_posted_avg ~
+      park_close +
+      park_extra_magic_morning +
+      park_temperature_high +
+      park_ticket_season,
+    data = .df
+  )
+
+  # calculate stabilized inverse probability weights
+  .df <- propensity_model |>
+    augment(data = .df) |>
+    mutate(
+      swts = wt_ate(
+        .fitted,
+        wait_minutes_posted_avg,
+        exposure_type = "continuous",
+        stabilize = TRUE,
+        .density = .density
+      )
+    )
+
+  # fit correctly bootstrapped outcome model
+  lm(
+    wait_minutes_actual_avg ~ wait_minutes_posted_avg,
+    data = .df,
+    weights = swts
+  ) |>
+    tidy()
+}
+
+fit_balancing <- function(.split, .method, ...) {
+  # get bootstrapped data frame
+  .df <- as.data.frame(.split)
+
+  # re-solve the balancing weights on the bootstrapped data
+  balancing_fit <- balance(
+    .df,
+    wait_minutes_posted_avg,
+    c(
+      park_close_hrs,
+      park_extra_magic_morning,
+      park_temperature_high,
+      park_ticket_season
+    ),
+    method = .method,
+    estimand = "ate",
+    ...
+  )
+
+  .df <- .df |>
+    mutate(wts = weights(balancing_fit))
+
+  # fit correctly bootstrapped outcome model
+  lm(
+    wait_minutes_actual_avg ~ wait_minutes_posted_avg,
+    data = .df,
+    weights = wts
+  ) |>
+    tidy()
+}
+
+# the solvers fail to converge on a few resamples; drop those replicates
+fit_balancing_safely <- possibly(fit_balancing, otherwise = NULL)
+
+set.seed(2025)
+bootstrapped_wait_times <- bootstraps(
+  wait_times,
+  times = 1000,
+  apparent = TRUE
+)
+
+boot_results <- bootstrapped_wait_times |>
+  mutate(
+    swts_fits = map(splits, fit_ipw),
+    swts_t_fits = map(splits, fit_ipw, .density = dens_t(df = 3)),
+    swts_laplace_fits = map(splits, fit_ipw, .density = "laplace"),
+    cbps_fits = map(splits, fit_balancing_safely, .method = bw_cbps()),
+    energy_fits = map(splits, fit_balancing_safely, .method = bw_energy()),
+    sbw_fits = map(
+      splits,
+      fit_balancing_safely,
+      .method = bw_sbw(),
+      constraints = balance_terms(tolerance = 0.05)
+    )
+  )
+
+boot_swts <- int_t(boot_results, swts_fits) |>
+  filter(term == "wait_minutes_posted_avg")
+boot_swts_t <- int_t(boot_results, swts_t_fits) |>
+  filter(term == "wait_minutes_posted_avg")
+boot_swts_laplace <- int_t(boot_results, swts_laplace_fits) |>
+  filter(term == "wait_minutes_posted_avg")
+boot_cbps <- int_t(boot_results, cbps_fits) |>
+  filter(term == "wait_minutes_posted_avg")
+boot_energy <- int_t(boot_results, energy_fits) |>
+  filter(term == "wait_minutes_posted_avg")
+boot_sbw <- int_t(boot_results, sbw_fits) |>
+  filter(term == "wait_minutes_posted_avg")
+```
+
+```{r}
+#| label: tbl-cont-weights-effects
+#| code-fold: true
+#| tbl-cap: >
+#|   The marginal effect of a ten-minute increase in average posted wait time on average actual wait time under the six weighting schemes. Each estimate and t-based 95% confidence interval comes from the same 1,000 bootstrap replicates, with the weights re-estimated on each resample. The estimate is the mean of the bootstrap replicates, so the normal-density stabilized IPW row differs from the point estimate of its weighted outcome model, while the t and Laplace rows do not.
+
+bind_rows(
+  boot_swts_t |>
+    transmute(
+      weights = "Stabilized IPW (t)",
+      estimate = .estimate,
+      conf.low = .lower,
+      conf.high = .upper
+    ),
+  boot_swts_laplace |>
+    transmute(
+      weights = "Stabilized IPW (Laplace)",
+      estimate = .estimate,
+      conf.low = .lower,
+      conf.high = .upper
+    ),
+  boot_swts |>
+    transmute(
+      weights = "Stabilized IPW (normal)",
+      estimate = .estimate,
+      conf.low = .lower,
+      conf.high = .upper
+    ),
+  boot_cbps |>
+    transmute(
+      weights = "CBPS",
+      estimate = .estimate,
+      conf.low = .lower,
+      conf.high = .upper
+    ),
+  boot_energy |>
+    transmute(
+      weights = "Energy",
+      estimate = .estimate,
+      conf.low = .lower,
+      conf.high = .upper
+    ),
+  boot_sbw |>
+    transmute(
+      weights = "SBW",
+      estimate = .estimate,
+      conf.low = .lower,
+      conf.high = .upper
+    )
+) |>
+  # scale to a ten-minute increase in posted wait time
+  mutate(
+    across(c(estimate, conf.low, conf.high), \(x) x * 10)
+  ) |>
+  gt::gt() |>
+  gt::cols_label(
+    weights = "Weights",
+    estimate = "Estimate",
+    conf.low = "Lower 95% CI",
+    conf.high = "Upper 95% CI"
+  ) |>
+  gt::fmt_number(
+    columns = c(estimate, conf.low, conf.high),
+    decimals = 2
+  )
+```
+
+Let's look at the distribution of estimates.
+For linear regression, the coefficient is a conditional mean, and the central limit theorem tells us that a sample mean should form an approximate normal distribution.
+@fig-boot-swts-hist, however, is badly skewed to the right.
+
+- TODO: only the normal panel is skewed now; the t and Laplace panels are roughly symmetric and centered on their point estimates, so the skew is the extreme-weight days The bootstrap, in addition to helping us calculate uncertainty, can also be a diagnostic in cases like this.
+  Together with our analysis of potential violations, it seems that we cannot effectively estimate an answer to this causal question with the methods at hand.
+  This is a common issue with exposure-based approaches like IPW.
+  Outcome-based approaches like g-computation allow us to extrapolate, but IPW does not.
+  As we'll see in @sec-g-comp, though, this benefit is not free: we become entirely dependent on getting the functional form of the outcome model correct, at least for parts of the exposure where we have positivity violations.
+
+```{r}
+#| label: fig-boot-swts-hist
+#| code-fold: true
+#| fig-cap: >
+#|   Distribution of the bootstrapped stabilized IPW estimates of the effect of a ten-minute increase in average posted wait time on average actual wait time, under each density family. Each of the 1,000 replicates refits the propensity model, recalculates the stabilized weights, and refits the weighted outcome regression on a resample of the data. The normal-density distribution has a pronounced mode near the point estimate of its weighted outcome model and a long right tail, so the mean of the replicates, the estimate reported in @tbl-cont-weights-effects, is pulled well away from that point estimate. The t and Laplace distributions are roughly symmetric and centered on their point estimates.
+#| fig-height: 6
+
+boot_results |>
+  select(normal = swts_fits, t = swts_t_fits, Laplace = swts_laplace_fits) |>
+  pivot_longer(everything(), names_to = "density", values_to = "fit") |>
+  mutate(
+    density = fct_inorder(density),
+    estimate = map_dbl(
+      fit,
+      \(.fit) {
+        .fit |>
+          filter(term == "wait_minutes_posted_avg") |>
+          pull(estimate)
+      }
+    )
+  ) |>
+  # scale to a ten-minute increase in posted wait time
+  mutate(estimate = estimate * 10) |>
+  ggplot(aes(estimate)) +
+  geom_histogram(bins = 30, fill = "#D55E00FF", color = "white", alpha = 0.8) +
+  facet_wrap(~density, ncol = 1) +
+  labs(x = "effect of a ten-minute increase in posted wait", y = NULL)
+```
+
+@petersen2012 introduced a diagnostic, closely related to the bootstrap approach, that quantifies how much of an estimate's bias is due to positivity.
+`check_eta_bias()`, in positively, compares a distribution of IPW estimates to a g-computation-based estimate (where we get a potentially more stable answer thanks to extrapolation).
+
+```{r}
+set.seed(2025)
+eta_bias_ipw <- check_eta_bias(
+  wait_times,
+  wait_minutes_posted_avg,
+  wait_minutes_actual_avg,
+  c(
+    park_close_hrs,
+    park_extra_magic_morning,
+    park_temperature_high,
+    park_ticket_season
+  ),
+  estimator = "ipw",
+  exposure_type = "continuous"
+)
+
+eta_bias_ipw
+```
+
+As a percent of the g-computation estimate (treated as the "truth" here), bias from positivity and finite-sample bias erases about three-quarters of the effect.
+
+```{r}
+glance(eta_bias_ipw) |>
+  select(truth, bias, mc_se) |>
+  mutate(percent_bias = bias / truth)
+```
+
+@fig-eta-bias-ipw shows the full distribution of the potential bias.
+The dashed line demarcates the g-computation-based effect, and we see that the mode of the distribution is to its right, with other potential values spread around it.
+
+```{r}
+#| label: fig-eta-bias-ipw
+#| fig-cap: >
+#|   The ETA.Bias diagnostic for the stabilized IPW estimator. The histogram shows the estimates from 500 datasets simulated from the fitted treatment and outcome models, and the vertical line marks the true slope those models imply. The gap between the center of the distribution and the truth is the bias attributable to positivity violations and finite-sample sparsity, not to model misspecification.
+
+autoplot(eta_bias_ipw, type = "bootstrap")
+```
+
+Unfortunately, IPW-like approaches won't behave well for this estimand and data.
