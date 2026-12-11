@@ -23,7 +23,9 @@ In the plots in @fig-anscombe, each data set has remarkably similar summary stat
 ```{r}
 #| label: fig-anscombe
 #| message: false
-#| fig-cap: "Anscombe's Quartet, a set of four datasets with nearly identical summary statistics. Anscombe's point was that one must visualize the data to understand it."
+#| fig-cap: >-
+#|   Anscombe's Quartet, a set of four datasets with nearly identical summary statistics.
+#|   Anscombe's point was that one must visualize the data to understand it.
 
 library(quartets)
 
@@ -49,7 +51,10 @@ datasaurus_dozen |>
 ```{r}
 #| label: fig-datasaurus
 #| message: false
-#| fig-cap: "The Datasaurus Dozen, a set of datasets with nearly identical summary statistics. The Datasaurus Dozen is a modern version of Anscombe's Quartet. It's actually a baker's dozen, but who's counting?"
+#| fig-cap: >-
+#|   The Datasaurus Dozen, a set of datasets with nearly identical summary statistics.
+#|   The Datasaurus Dozen is a modern version of Anscombe's Quartet.
+#|   It's actually a baker's dozen, but who's counting?
 #| fig-height: 8
 
 datasaurus_dozen |>
@@ -69,7 +74,9 @@ The difference is the causal structure that generated each dataset.
 ```{r}
 #| label: fig-causal_quartet_hidden
 #| message: false
-#| fig-cap: "The Causal Quartet, four data sets with nearly identical summary statistics and visualizations. The causal structure of each dataset is different, and data alone cannot tell us which is which."
+#| fig-cap: >-
+#|   The Causal Quartet, four data sets with nearly identical summary statistics and visualizations.
+#|   The causal structure of each dataset is different, and data alone cannot tell us which is which.
 
 causal_quartet |>
   # hide the dataset names
@@ -94,7 +101,11 @@ Likewise, the correlation between `exposure` and `covariate` is no help: they're
 ```{r}
 #| label: tbl-quartet_lm
 #| code-fold: true
-#| tbl-cap: "The causal quartet, with the estimated effect of `exposure` on `outcome` with and without adjustment for `covariate`. The unadjusted estimate is identical for all four datasets, as is the correlation between `exposure` and `covariate`. The adjusted estimate varies. Without background knowledge, it's not clear which is right."
+#| tbl-cap: >-
+#|   The causal quartet, with the estimated effect of `exposure` on `outcome` with and without adjustment for `covariate`.
+#|   The unadjusted estimate is identical for all four datasets, as is the correlation between `exposure` and `covariate`.
+#|   The adjusted estimate varies.
+#|   Without background knowledge, it's not clear which is right.
 
 library(gt)
 effects <- causal_quartet |>
@@ -157,7 +168,9 @@ causal_quartet |>
 ```{r}
 #| label: fig-causal_quartet_covariate
 #| message: false
-#| fig-cap: "The scaled relationship between `exposure` and `covariate`. We still do not have enough information to determine whether `covariate` is a confounder, mediator, or collider."
+#| fig-cap: >-
+#|   The scaled relationship between `exposure` and `covariate`.
+#|   We still do not have enough information to determine whether `covariate` is a confounder, mediator, or collider.
 
 causal_quartet |>
   # hide the dataset names
@@ -207,7 +220,11 @@ In 3, it's a mediator (it depends on the research question).
 ```{r}
 #| label: fig-causal_quartet
 #| message: false
-#| fig-cap: "The Causal Quartet, revealed. The first and last datasets are types of collider bias; we should *not* control for `covariate.` In the second dataset, `covariate` is a confounder, and we *should* control for it. In the third dataset, `covariate` is a mediator, and we should control for it if we want the direct effect, but not if we want the total effect."
+#| fig-cap: >-
+#|   The Causal Quartet, revealed.
+#|   The first and last datasets are types of collider bias; we should *not* control for `covariate.`
+#|   In the second dataset, `covariate` is a confounder, and we *should* control for it.
+#|   In the third dataset, `covariate` is a mediator, and we should control for it if we want the direct effect, but not if we want the total effect.
 
 causal_quartet |>
   ggplot(aes(exposure, outcome)) +
@@ -351,7 +368,9 @@ For dataset 3, it depends on which mediation effect we want: adjusted for the di
 ```{r}
 #| label: tbl-quartets_true_effects
 #| echo: false
-#| tbl-cap: "The data generating mechanism and true causal effects in each dataset. Sometimes, the unadjusted effect is the same, and sometimes it is not, depending on the mechanism and question."
+#| tbl-cap: >-
+#|   The data generating mechanism and true causal effects in each dataset.
+#|   Sometimes, the unadjusted effect is the same, and sometimes it is not, depending on the mechanism and question.
 
 tibble::tribble(
   ~`Data generating mechanism` , ~`Correct causal model`                                                          , ~`Correct causal effect`            ,
@@ -385,7 +404,9 @@ Only control for variables that precede the outcome.
 
 ```{r}
 #| label: fig-quartets-time-ordered
-#| fig-cap: "A time-ordered version of the collider DAG where each variable is measured twice. Controlling for `covariate` at follow-up is a collider, but controlling for `covariate` at baseline is not."
+#| fig-cap: >-
+#|   A time-ordered version of the collider DAG where each variable is measured twice.
+#|   Controlling for `covariate` at follow-up is a collider, but controlling for `covariate` at baseline is not.
 #| fig-subcap:
 #|   - "In a time-ordered version of the collider DAG, controlling for the covariate at follow-up induces bias."
 #|   - "Conversely, controlling for the covariate as measured at baseline does not induce bias because it is not a descendant of the outcome."
@@ -489,7 +510,9 @@ Even though `covariate_baseline` is only in the adjustment set for the second da
 ```{r}
 #| label: tbl-quartet_time_adjusted
 #| code-fold: true
-#| tbl-cap: "The adjusted effect of `exposure_baseline` on `outcome_followup` in each dataset. The effect adjusted for `covariate_baseline` is correct for three out of four datasets."
+#| tbl-cap: >-
+#|   The adjusted effect of `exposure_baseline` on `outcome_followup` in each dataset.
+#|   The effect adjusted for `covariate_baseline` is correct for three out of four datasets.
 
 causal_quartet_time |>
   nest_by(dataset) |>
@@ -542,7 +565,9 @@ In the case of the collider data set, it's not even a helpful prediction tool be
 ```{r}
 #| label: tbl-quartet_time_predictive
 #| code-fold: true
-#| tbl-cap: "The difference in predictive metrics on `outcome` in each dataset with and without `covariate`. In each dataset, `covariate` adds information to the model, but this offers little guidance regarding the proper causal model."
+#| tbl-cap: >-
+#|   The difference in predictive metrics on `outcome` in each dataset with and without `covariate`.
+#|   In each dataset, `covariate` adds information to the model, but this offers little guidance regarding the proper causal model.
 
 get_rmse <- function(data, model) {
   sqrt(mean((data$outcome - predict(model, data))^2))
@@ -605,7 +630,9 @@ The effect of `exposure` on `outcome` is the *total effect* of that relationship
 ```{r}
 #| label: fig-quartet_confounder
 #| code-fold: true
-#| fig-cap: "The DAG for dataset 2, where `covariate` is a confounder. If you look closely, you'll realize that, from the perspective of the effect of `covariate` on the `outcome`, `exposure` is a *mediator*."
+#| fig-cap: >-
+#|   The DAG for dataset 2, where `covariate` is a confounder.
+#|   If you look closely, you'll realize that, from the perspective of the effect of `covariate` on the `outcome`, `exposure` is a *mediator*.
 #| fig-width: 3
 #| fig-height: 2.75
 
@@ -624,7 +651,9 @@ Now, we have a situation where `covariate` not only answers a different type of 
 ```{r}
 #| label: fig-quartet_confounder_q
 #| code-fold: true
-#| fig-cap: "A modification of the DAG for dataset 2, where `covariate` is a confounder. Now, the relationship between `covariate` and `outcome` is confounded by `q`, a variable not necessary to calculate the unbiased effect of `exposure` on `outcome`."
+#| fig-cap: >-
+#|   A modification of the DAG for dataset 2, where `covariate` is a confounder.
+#|   Now, the relationship between `covariate` and `outcome` is confounded by `q`, a variable not necessary to calculate the unbiased effect of `exposure` on `outcome`.
 #| fig-width: 3.5
 #| fig-height: 3
 

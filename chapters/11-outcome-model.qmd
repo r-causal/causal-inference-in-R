@@ -255,7 +255,10 @@ After applying `fit_ipw()` to each replicate of the data set, we obtain a distri
 
 ```{r}
 #| label: fig-ipw-bootstrap-distribution
-#| fig-cap: "Distribution of the bootstrapped IPW point estimates of the effect of Extra Magic Mornings on the average posted wait time between 9 AM and 10 AM. Each of the 1,000 bootstrap replicates refits the propensity model and the weighted outcome regression on a resample of the data, and we plot the resulting `park_extra_magic_morning` coefficient. The spread captures the combined uncertainty from both estimation steps and is the basis for the bootstrap confidence interval reported below."
+#| fig-cap: >-
+#|   Distribution of the bootstrapped IPW point estimates of the effect of Extra Magic Mornings on the average posted wait time between 9 AM and 10 AM.
+#|   Each of the 1,000 bootstrap replicates refits the propensity model and the weighted outcome regression on a resample of the data, and we plot the resulting `park_extra_magic_morning` coefficient.
+#|   The spread captures the combined uncertainty from both estimation steps and is the basis for the bootstrap confidence interval reported below.
 
 ipw_results |>
   mutate(
@@ -641,7 +644,10 @@ In other words, the effect estimate of `exposure` on `outcome` should be the sam
 #| fig-width: 4
 #| fig-height: 4
 #| fig-align: "center"
-#| fig-cap: "A DAG showing the causal relationship between `outcome`, `exposure`, and `covariate`. `exposure` and `covariate` both cause `outcome`, but there is no relationship between `exposure` and `covariate`. In a logistic regression, the odds ratio for exposure will be non-collapsible over strata of covariate."
+#| fig-cap: >-
+#|   A DAG showing the causal relationship between `outcome`, `exposure`, and `covariate`.
+#|   `exposure` and `covariate` both cause `outcome`, but there is no relationship between `exposure` and `covariate`.
+#|   In a logistic regression, the odds ratio for exposure will be non-collapsible over strata of covariate.
 
 library(ggdag)
 dagify(

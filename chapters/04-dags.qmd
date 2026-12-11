@@ -11,8 +11,7 @@ status("complete")
 
 ## Visualizing Causal Assumptions
 
-> When we try to pick out anything by itself we find that it is bound fast by a thousand invisible cords that cannot be broken, to everything in the universe.
-> -- John Muir
+> When we try to pick out anything by itself we find that it is bound fast by a thousand invisible cords that cannot be broken, to everything in the universe. -- John Muir
 
 **Causal diagrams** are a tool to visualize your assumptions about the causal structure of the questions you're trying to answer.
 In a randomized experiment, the causal structure is quite simple.
@@ -90,7 +89,10 @@ Here, we are saying that `x` causes `y`.
 #| label: fig-dag-basic
 #| fig-width: 3
 #| fig-height: 2
-#| fig-cap: "A causal directed acyclic graph (DAG). DAGs depict causal relationships. In this DAG, the assumption is that `x` causes `y`."
+#| fig-cap: >-
+#|   A causal directed acyclic graph (DAG).
+#|   DAGs depict causal relationships.
+#|   In this DAG, the assumption is that `x` causes `y`.
 
 library(ggdag)
 dagify(y ~ x, coords = time_ordered_coords()) |>
@@ -107,7 +109,10 @@ There are three types of paths you'll see in DAGs: **forks**, **chains**, and **
 ```{r}
 #| code-fold: true
 #| label: fig-dag-path-types
-#| fig-cap: "Three types of causal relationships: forks, chains, and colliders. The direction of the arrows and the relationships of interest dictate which type of path a series of variables is. Forks represent a mutual cause, chains represent direct causes, and colliders represent a mutual descendant."
+#| fig-cap: >-
+#|   Three types of causal relationships: forks, chains, and colliders.
+#|   The direction of the arrows and the relationships of interest dictate which type of path a series of variables is.
+#|   Forks represent a mutual cause, chains represent direct causes, and colliders represent a mutual descendant.
 
 coords <- list(x = c(x = 0, y = 2, q = 1), y = c(x = 0, y = 0, q = 1))
 
@@ -217,7 +222,10 @@ Within levels of `q`, however, `x` and `y` are unrelated.
 #| code-fold: true
 #| label: fig-confounder-scatter
 #| message: false
-#| fig-cap: "Two scatterplots of the relationship between `x` and `y`. With forks, the relationship is biased by `q`. When accounting for `q`, we see the true null relationship."
+#| fig-cap: >-
+#|   Two scatterplots of the relationship between `x` and `y`.
+#|   With forks, the relationship is biased by `q`.
+#|   When accounting for `q`, we see the true null relationship.
 
 set.seed(123)
 library(patchwork)
@@ -270,7 +278,11 @@ Neither of these effects is due to bias, but each answers a different research q
 #| code-fold: true
 #| label: fig-mediator-scatter
 #| message: false
-#| fig-cap: "Two scatterplots of the relationship between `x` and `y`. With chains, whether and how we should account for `q` depends on the research question. Without doing so, we see the impact of the total effect of `x` and `y`, including the indirect effect via `q`. When accounting for `q`, we see the direct (null) effect of `x` on `y`."
+#| fig-cap: >-
+#|   Two scatterplots of the relationship between `x` and `y`.
+#|   With chains, whether and how we should account for `q` depends on the research question.
+#|   Without doing so, we see the impact of the total effect of `x` and `y`, including the indirect effect via `q`.
+#|   When accounting for `q`, we see the direct (null) effect of `x` on `y`.
 
 ### x
 x <- rnorm(n)
@@ -320,7 +332,10 @@ We end up with a biased effect of `x` on `y`.
 #| code-fold: true
 #| label: fig-collider-scatter
 #| message: false
-#| fig-cap: "Two scatterplots of the relationship between `x` and `y`. The unadjusted relationship between the two is unbiased. When accounting for `q`, we open a colliding backdoor path and bias the relationship between `x` and `y`."
+#| fig-cap: >-
+#|   Two scatterplots of the relationship between `x` and `y`.
+#|   The unadjusted relationship between the two is unbiased.
+#|   When accounting for `q`, we open a colliding backdoor path and bias the relationship between `x` and `y`.
 
 ### x
 x <- rnorm(n)
@@ -364,7 +379,10 @@ At time point 2, `q` happens due to `x` and `y`.
 ```{r}
 #| code-fold: true
 #| label: fig-collider-time
-#| fig-cap: "A collider relationship over two points in time. At time point one, there is no relationship between `x` and `y`. Both cause `q` by time point two, but this does not change what already happened at time point one."
+#| fig-cap: >-
+#|   A collider relationship over two points in time.
+#|   At time point one, there is no relationship between `x` and `y`.
+#|   Both cause `q` by time point two, but this does not change what already happened at time point one.
 
 coords <- list(x = c(x = 0, y = 2, q = 1), y = c(x = 0, y = 0, q = -1))
 collider <- dagify(
@@ -456,7 +474,10 @@ We can diagram this using the method described in @sec-diag (@fig-diagram-podcas
 
 ```{r}
 #| echo: false
-#| fig-cap: "A sentence diagram for the question: Does listening to a comedy podcast the morning before an exam improve graduate student test scores? The population is graduate students. The start time is morning, and the outcome time is after the exam."
+#| fig-cap: >-
+#|   A sentence diagram for the question: Does listening to a comedy podcast the morning before an exam improve graduate student test scores?
+#|   The population is graduate students.
+#|   The start time is morning, and the outcome time is after the exam.
 #| fig-height: 2
 #| label: fig-diagram-podcast
 
@@ -631,7 +652,9 @@ Since there is no causal relationship between listening to a podcast and exam sc
 
 ```{r}
 #| label: fig-paths-podcast
-#| fig-cap: "`ggdag_paths()` visualizes open paths in a DAG. There are two open paths in `podcast_dag`: the fork from `mood` and the fork from `prepared`."
+#| fig-cap: >-
+#|   `ggdag_paths()` visualizes open paths in a DAG.
+#|   There are two open paths in `podcast_dag`: the fork from `mood` and the fork from `prepared`.
 
 podcast_dag |>
   # show the whole dag as a light gray "shadow"
@@ -681,7 +704,9 @@ Any arrows coming out of adjusted variables are removed from the DAG because the
 #| fig-width: 8
 #| fig-height: 4
 #| fig-align: center
-#| fig-cap: "A visualization of the minimal adjustment set for the podcast-exam DAG. If this DAG is correct, two variables are required to block the backdoor paths: `mood` and `prepared`."
+#| fig-cap: >-
+#|   A visualization of the minimal adjustment set for the podcast-exam DAG.
+#|   If this DAG is correct, two variables are required to block the backdoor paths: `mood` and `prepared`.
 
 ggdag_adjustment_set(
   podcast_dag,
@@ -817,7 +842,9 @@ Let's say that, not knowing the true DAG (@fig-dag-podcast), we drew @fig-dag-po
 
 ```{r}
 #| label: fig-dag-podcast-wrong
-#| fig-cap: "Proposed DAG to answer the question: Does listening to a comedy podcast the morning before an exam improve graduate students' test scores? This time, we proposed the wrong DAG."
+#| fig-cap: >-
+#|   Proposed DAG to answer the question: Does listening to a comedy podcast the morning before an exam improve graduate students' test scores?
+#|   This time, we proposed the wrong DAG.
 #| fig-width: 4
 #| fig-height: 4
 #| warning: false
@@ -855,7 +882,9 @@ Now, neither estimate is right.
 
 ```{r}
 #| label: fig-dag-sim-wrong
-#| fig-cap: "Forest plot of simulated data based on the DAG described in @fig-dag-podcast. However, we've analyzed it using the adjustment set from @fig-dag-podcast-wrong, giving us the wrong answer."
+#| fig-cap: >-
+#|   Forest plot of simulated data based on the DAG described in @fig-dag-podcast.
+#|   However, we've analyzed it using the adjustment set from @fig-dag-podcast-wrong, giving us the wrong answer.
 #| code-fold: true
 
 ## Model that does not close backdoor paths
@@ -948,7 +977,9 @@ Now there are *three* backdoor paths we need to close: `r open_paths`.
 #| label: fig-podcast_dag2-paths
 #| fig-width: 11
 #| fig-height: 4.5
-#| fig-cap: "Three open paths in `podcast_dag2`. Since there is no effect of `podcast` on `exam`, all three are backdoor paths that must be closed to get the correct effect."
+#| fig-cap: >-
+#|   Three open paths in `podcast_dag2`.
+#|   Since there is no effect of `podcast` on `exam`, all three are backdoor paths that must be closed to get the correct effect.
 
 ggdag_paths(podcast_dag2, use_labels = TRUE, use_text = FALSE, shadow = TRUE)
 ```
@@ -991,7 +1022,9 @@ The true result of `exam` is missing for those who didn't show up; by studying t
 #| label: fig-podcast_dag3
 #| fig-width: 4.5
 #| fig-height: 3.5
-#| fig-cap: "Another variant of `podcast_dag`, this time including the inherent stratification on those who appear for the exam. There is still no direct effect of `podcast` on `exam`, but there is an indirect effect via `showed_up`."
+#| fig-cap: >-
+#|   Another variant of `podcast_dag`, this time including the inherent stratification on those who appear for the exam.
+#|   There is still no direct effect of `podcast` on `exam`, but there is an indirect effect via `showed_up`.
 
 podcast_dag3 <- dagify(
   podcast ~ mood + humor + prepared,
@@ -1031,7 +1064,9 @@ Unfortunately, we cannot calculate the total effect of `podcast` on `exam` becau
 #| fig-width: 4.5
 #| fig-height: 4
 #| warning: false
-#| fig-cap: "The adjustment set for `podcast_dag3` given that the data are inherently conditioned on showing up to the exam. In this case, there is no way to recover an unbiased estimate of the total effect of `podcast` on `exam`."
+#| fig-cap: >-
+#|   The adjustment set for `podcast_dag3` given that the data are inherently conditioned on showing up to the exam.
+#|   In this case, there is no way to recover an unbiased estimate of the total effect of `podcast` on `exam`.
 
 podcast_dag3 |>
   adjust_for("showed_up") |>
@@ -1046,7 +1081,9 @@ We can't calculate the total effect because we are missing the indirect effect, 
 #| fig-width: 4.5
 #| fig-height: 4
 #| warning: false
-#| fig-cap: "The adjustment set for `podcast_dag3` when targeting a different effect. There is one minimal adjustment set that we can use to estimate the direct effect of `podcast` on `exam`."
+#| fig-cap: >-
+#|   The adjustment set for `podcast_dag3` when targeting a different effect.
+#|   There is one minimal adjustment set that we can use to estimate the direct effect of `podcast` on `exam`.
 
 podcast_dag3 |>
   adjust_for("showed_up") |>
@@ -1128,7 +1165,9 @@ There is no way to close this open path.
 #| warning: false
 #| fig-width: 5.5
 #| fig-height: 4.5
-#| fig-cap: "The adjustment set where `mood` is a collider. If we control for `mood` and don't know about or have the unmeasured causes of `mood`, we have no means of closing the backdoor path opened by adjusting for a collider."
+#| fig-cap: >-
+#|   The adjustment set where `mood` is a collider.
+#|   If we control for `mood` and don't know about or have the unmeasured causes of `mood`, we have no means of closing the backdoor path opened by adjusting for a collider.
 
 podcast_dag4 |>
   adjust_for("mood") |>
@@ -1147,7 +1186,10 @@ This arrangement is sometimes called butterfly or bowtie bias, again because of 
 #| label: fig-butterfly_bias
 #| fig-width: 5
 #| fig-height: 4
-#| fig-cap: "In butterfly bias, `mood` is both a collider and a confounder. Controlling for the bias induced by `mood` opens a new pathway because we've also conditioned on a collider. We can't properly close all backdoor paths without either `u1` or `u2`."
+#| fig-cap: >-
+#|   In butterfly bias, `mood` is both a collider and a confounder.
+#|   Controlling for the bias induced by `mood` opens a new pathway because we've also conditioned on a collider.
+#|   We can't properly close all backdoor paths without either `u1` or `u2`.
 
 butterfly_bias(x = "podcast", y = "exam", m = "mood", a = "u1", b = "u2") |>
   ggdag(use_text = FALSE, use_labels = TRUE)
@@ -1242,7 +1284,9 @@ So, their memory about a given exposure may be more refined than someone without
 #| label: fig-error_dag
 #| fig-width: 5.5
 #| fig-height: 4
-#| fig-cap: "A DAG representing measurement error in observing the exposure and outcome. In this case, the outcome impacts the participant's memory of the exposure, also known as recall bias."
+#| fig-cap: >-
+#|   A DAG representing measurement error in observing the exposure and outcome.
+#|   In this case, the outcome impacts the participant's memory of the exposure, also known as recall bias.
 
 error_dag <- dagify(
   exposure_observed ~ exposure_real + exposure_error,
@@ -1290,7 +1334,12 @@ We'll discuss estimands in detail in [Chapter -@sec-estimands].
 #| label: tbl-dag-properties
 #| echo: false
 #| message: false
-#| tbl-cap: "A table of DAG properties in applied health research. Number of nodes and arcs are the median number of variables and arrows in the analyzed DAGs, while the Node to Arc ratio is their ratio. Saturation proportion is the proportion of all possible arrows going forward in time to other included variables. Fully saturated DAGs are those that include all such arrows. The researchers also analyzed whether studies reported their estimands and adjustment sets."
+#| tbl-cap: >-
+#|   A table of DAG properties in applied health research.
+#|   Number of nodes and arcs are the median number of variables and arrows in the analyzed DAGs, while the Node to Arc ratio is their ratio.
+#|   Saturation proportion is the proportion of all possible arrows going forward in time to other included variables.
+#|   Fully saturated DAGs are those that include all such arrows.
+#|   The researchers also analyzed whether studies reported their estimands and adjustment sets.
 
 library(gtsummary)
 library(gt)
@@ -1398,7 +1447,9 @@ It's tempting to visualize that relationship like this:
 #| label: fig-feedback-loop
 #| fig-width: 4.5
 #| fig-height: 3.5
-#| fig-cap: "A conceptual diagram representing the reciprocal relationship between A/C use and global temperature because of global warming. Feedback loops are useful mental shorthands to describe variables that impact each other over time compactly, but they are not true causal diagrams."
+#| fig-cap: >-
+#|   A conceptual diagram representing the reciprocal relationship between A/C use and global temperature because of global warming.
+#|   Feedback loops are useful mental shorthands to describe variables that impact each other over time compactly, but they are not true causal diagrams.
 
 dagify(
   ac_use ~ global_temp,
@@ -1424,7 +1475,9 @@ The real DAG looks something like this:
 #| label: fig-feedforward
 #| fig-width: 5
 #| fig-height: 3.5
-#| fig-cap: "A DAG showing the relationship between A/C use and global temperature over time. The true causal relationship in a feedback loop goes *forward*."
+#| fig-cap: >-
+#|   A DAG showing the relationship between A/C use and global temperature over time.
+#|   The true causal relationship in a feedback loop goes *forward*.
 
 dagify(
   global_temp_2000 ~ ac_use_1990 + global_temp_1990,
@@ -1540,7 +1593,11 @@ From the DAG, it would appear that the entire design is invalid!
 #| label: fig-case-control
 #| fig-width: 4.5
 #| fig-height: 3.2
-#| fig-cap: "A DAG representing a matched case-control study. In such a study, selection is determined by outcome status and any matched confounders. Selection into the study is thus a collider. Since it is inherently stratified on who is actually in the study, such data are limited in the types of causal effects they can estimate."
+#| fig-cap: >-
+#|   A DAG representing a matched case-control study.
+#|   In such a study, selection is determined by outcome status and any matched confounders.
+#|   Selection into the study is thus a collider.
+#|   Since it is inherently stratified on who is actually in the study, such data are limited in the types of causal effects they can estimate.
 
 dagify(
   outcome ~ confounder + exposure,
@@ -1611,7 +1668,10 @@ You can think of `p` as a mismeasured version of `q`; it will seldom wholly cont
 #| label: fig-proxy-confounder
 #| fig-width: 4.5
 #| fig-height: 3.2
-#| fig-cap: "A DAG with a confounder, `q`, and a proxy confounder, `p`. The true adjustment set is `q`. Since `p` causes `q`, it contains information about `q` and can reduce the bias if we don't have `q` measured."
+#| fig-cap: >-
+#|   A DAG with a confounder, `q`, and a proxy confounder, `p`.
+#|   The true adjustment set is `q`.
+#|   Since `p` causes `q`, it contains information about `q` and can reduce the bias if we don't have `q` measured.
 
 dagify(
   y ~ x + q,

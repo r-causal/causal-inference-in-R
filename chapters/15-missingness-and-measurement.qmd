@@ -52,7 +52,11 @@ For simplicity, we've removed the confounders from this DAG.
 
 ```{r}
 #| label: fig-meas-err-dag
-#| fig-cap: "A DAG showing the relationship between posted and actual wait times, with additional information about measurement. The mismeasured versions of the two wait time variables are represented as separate nodes. The mismeasured versions are caused by the true values and an unknown mechanism that worsens measurement. When conducting a causal analysis with mismeasured variables, we use them as proxies for the true values."
+#| fig-cap: >-
+#|   A DAG showing the relationship between posted and actual wait times, with additional information about measurement.
+#|   The mismeasured versions of the two wait time variables are represented as separate nodes.
+#|   The mismeasured versions are caused by the true values and an unknown mechanism that worsens measurement.
+#|   When conducting a causal analysis with mismeasured variables, we use them as proxies for the true values.
 #| code-fold: true
 #| message: false
 
@@ -353,7 +357,9 @@ Let's expand @fig-meas-err-dag-dep-1 to include an arrow from posted time to how
 
 ```{r}
 #| label: fig-meas-err-dag-diff
-#| fig-cap: "When the true value of posted wait times affects the measurement of both measured variables, it becomes a confounder for them. When the backdoor path is due to either the exposure or the outcome, it's classified as differential measurement error."
+#| fig-cap: >-
+#|   When the true value of posted wait times affects the measurement of both measured variables, it becomes a confounder for them.
+#|   When the backdoor path is due to either the exposure or the outcome, it's classified as differential measurement error.
 #| code-fold: true
 #| fig-width: 7.5
 
@@ -434,7 +440,11 @@ mismeasured_model <- lm(outcome ~ exposure * confounder)
 ```{r}
 #| code-fold: true
 #| label: tbl-confounder-me
-#| tbl-cap: "The coefficients of interaction terms between a confounder and the exposure. In one mode, the confounder is measured correctly. In another, it is mismeasured differentially by the outcome. In addition to not closing the backdoor path completely, this type of mismeasurement often appears as an interaction between the exposure and confounder, even when such an interaction does not exist."
+#| tbl-cap: >-
+#|   The coefficients of interaction terms between a confounder and the exposure.
+#|   In one mode, the confounder is measured correctly.
+#|   In another, it is mismeasured differentially by the outcome.
+#|   In addition to not closing the backdoor path completely, this type of mismeasurement often appears as an interaction between the exposure and confounder, even when such an interaction does not exist.
 
 library(gt)
 library(broom)
@@ -476,7 +486,10 @@ The unknown mechanism is random, but the mechanism related to posted wait times 
 
 ```{r}
 #| label: fig-missing-dag-1
-#| fig-cap: "A DAG representing the missingness structure of actual wait time. In this DAG, missingness is caused by posted wait times and an unknown mechanism that affects whether or not actual wait times are measured. Missingness in actual wait times is represented as a separate node, a missingness indicator."
+#| fig-cap: >-
+#|   A DAG representing the missingness structure of actual wait time.
+#|   In this DAG, missingness is caused by posted wait times and an unknown mechanism that affects whether or not actual wait times are measured.
+#|   Missingness in actual wait times is represented as a separate node, a missingness indicator.
 #| code-fold: true
 #| fig-width: 5
 
@@ -520,7 +533,9 @@ The only open path in @fig-missing-dag-2 is the one from `posted` to `actual`.
 
 ```{r}
 #| label: fig-missing-dag-2
-#| fig-cap: "In DAGs with missingness, we are also conditioning on the missingness indicators because we're stratifying by whether or not we have a given variable. In this DAG, even though `missing` is a collider, stratifying on it does not open a backdoor path between the exposure and outcome."
+#| fig-cap: >-
+#|   In DAGs with missingness, we are also conditioning on the missingness indicators because we're stratifying by whether or not we have a given variable.
+#|   In this DAG, even though `missing` is a collider, stratifying on it does not open a backdoor path between the exposure and outcome.
 #| code-fold: true
 #| fig-width: 4
 #| fig-height: 4
@@ -610,7 +625,11 @@ Each of the DAGs represents a simple but differing structure of missingness.
 
 ```{r}
 #| label: fig-missing-dags-sim
-#| fig-cap: "5 DAGs where `a` is `actual`, `p` is `posted`, `u` is `unknown`, and `m` is `missing`. Each DAG represents a slightly different missingness mechanism. In DAGs 1-3, the actual wait time values have missingness; in DAGs 4-5, some posted wait times are missing. The causal structure of missingness impacts what we can estimate."
+#| fig-cap: >-
+#|   5 DAGs where `a` is `actual`, `p` is `posted`, `u` is `unknown`, and `m` is `missing`.
+#|   Each DAG represents a slightly different missingness mechanism.
+#|   In DAGs 1-3, the actual wait time values have missingness; in DAGs 4-5, some posted wait times are missing.
+#|   The causal structure of missingness impacts what we can estimate.
 #| code-fold: true
 
 library(patchwork)
@@ -676,7 +695,11 @@ In DAG 4, we can calculate the mean of `actual` and the causal effect but not th
 
 ```{r}
 #| label: fig-recoverables
-#| fig-cap: "A forest plot of the results of three different effects for data simulated from each DAG in @fig-missing-dags-sim. In the non-missing results, we can see what the effect should be for the sample. Each simulated dataset has 365 rows with missingness in either actual or posted wait times. For each of the DAGs, we're limited in what we can estimate correctly."
+#| fig-cap: >-
+#|   A forest plot of the results of three different effects for data simulated from each DAG in @fig-missing-dags-sim.
+#|   In the non-missing results, we can see what the effect should be for the sample.
+#|   Each simulated dataset has 365 rows with missingness in either actual or posted wait times.
+#|   For each of the DAGs, we're limited in what we can estimate correctly.
 #| code-fold: true
 
 set.seed(123)
@@ -892,6 +915,7 @@ effect_calib <- fit_ipw_effect(
 ) |>
   round(2)
 ```
+
 Fitting this model with the IPW estimator results in an effect of `r effect_calib`, marginally attenuated compared to the value we saw when using the uncalibrated `wait_minutes_posted_avg` in [Chapter -@sec-outcome-model].
 
 Another approach could be to **impute** the values.
@@ -966,7 +990,6 @@ In a typical causal analysis, we proceed as follows:
 3. Pool the estimates using Rubin's rules (see @tip-rubin) to obtain an overall treatment effect and valid standard errors.
 
 ::: {#tip-rubin .callout-tip}
-
 ### Rubin's Rules
 
 After performing the analysis separately on each of the $m$ imputed datasets:
@@ -982,11 +1005,10 @@ Let:
 Then the total variance is:
 
 $$
-T = \bar{U} + \left(1 + \frac{1}{m}\right) B
+  T = \bar{U} + \left( 1 + \frac{1}{m} \right) B
 $$
 
 The standard error of the pooled estimate is $\sqrt{T}$ and this can be used to construct confidence intervals or perform hypothesis testing.
-
 :::
 
 This approach accounts for uncertainty in both the imputation and the treatment effect estimation steps.

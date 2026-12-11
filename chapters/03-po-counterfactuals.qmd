@@ -30,6 +30,7 @@ Spike's outcomes serve as the counterfactual to Ice-T's.
 ::: {#tbl-causal-map layout-ncol="1"}
 ```{mermaid}
 %%| echo: false
+
 flowchart LR
 A{Ice-T} --> |observed| B(Abandons criminal life)
 A -.-> |missing counterfactual| C(Does one more heist)
@@ -42,6 +43,7 @@ class D,C grey
 
 ```{mermaid}
 %%| echo: false
+
 flowchart LR
 A{Spike} -.-> |missing counterfactual| B(Abandons criminal life)
 A --> |observed| C(Does one more heist)
@@ -88,15 +90,15 @@ The outcome we're interested in is whether or not the individual goes to jail.
 
 Let's assume an exposure has two levels:
 
-- $X=continue$ if you continue doing jewel heists
+- $X = continue$ if you continue doing jewel heists
 
-- $X=quit$ if you quit doing jewel heists
+- $X = quit$ if you quit doing jewel heists
 
 Under this scenario, there are two potential outcomes:
 
-- $Y(continue)$, the potential outcome if $X=continue$
+- $Y(continue)$, the potential outcome if $X = continue$
 
-- $Y(quit)$, the potential outcome if $X=quit$
+- $Y(quit)$, the potential outcome if $X = quit$
 
 Only *one* of these potential outcomes will be realized, the factual one corresponding to the exposure that actually occurred.
 Therefore, only one potential outcome is observable for each individual.
@@ -147,7 +149,10 @@ data <- data |>
 
 ```{r}
 #| label: tbl-po
-#| tbl-cap: "Potential Outcomes Simulation: The causal effect of eating chocolate (versus vanilla) ice cream on happiness. In this simulation, each individual has a known outcome for each exposure. Since we know each potential outcome, we can calculate the individual causal effects on happiness of eating chocolate versus vanilla ice cream."
+#| tbl-cap: >-
+#|   Potential Outcomes Simulation: The causal effect of eating chocolate (versus vanilla) ice cream on happiness.
+#|   In this simulation, each individual has a known outcome for each exposure.
+#|   Since we know each potential outcome, we can calculate the individual causal effects on happiness of eating chocolate versus vanilla ice cream.
 #| code-fold: true
 
 library(gt)
@@ -223,7 +228,11 @@ data_observed <- data |>
 
 ```{r}
 #| label: tbl-obs
-#| tbl-cap: "Potential Outcomes Simulation: The observed exposure is the only potential outcome we know. We don't know the missing potential outcome, and thus, we cannot calculate the individual causal effect. We need to use the observed exposure and outcome to estimate the effect of eating chocolate (versus vanilla) ice cream on happiness. Unfortunately, we can't do it at the individual level."
+#| tbl-cap: >-
+#|   Potential Outcomes Simulation: The observed exposure is the only potential outcome we know.
+#|   We don't know the missing potential outcome, and thus, we cannot calculate the individual causal effect.
+#|   We need to use the observed exposure and outcome to estimate the effect of eating chocolate (versus vanilla) ice cream on happiness.
+#|   Unfortunately, we can't do it at the individual level.
 #| code-fold: true
 
 avg_chocolate <- data_observed |>
@@ -329,7 +338,7 @@ Likewise, you'll sometimes see people discussing whether or not a given causal e
 The exchangeability assumption is the hallmark of unconfoundedness methods like inverse probability weighting and regression adjustment.
 Here, we assume that each exposure group has the same potential outcomes on average.
 So, the group that was assigned "chocolate" ice cream has the same potential outcomes for happiness for chocolate as the vanilla group (had *they* been assigned to chocolate).
-Mathematically, exchangeability is written as $Y(x) \perp\!\!\!\perp X$.
+Mathematically, exchangeability is written as $Y(x) \perp \!\!\! \perp X$.
 Exposure status is independent of the potential outcomes; being in the chocolate group, for instance, doesn't change your potential outcome `y(chocolate)` compared to being in the vanilla group.
 When this assumption holds, we can treat the vanilla group as the proxy for the chocolate group's `y(vanilla)` and vice versa, as in @fig-po.
 
@@ -413,7 +422,11 @@ po_theme <- theme(
 
 ```{r}
 #| label: fig-po
-#| fig-cap: "The average potential outcomes by observed exposure group. Under exchangeability, the exposure groups have nothing to do with the potential outcomes. Had the vanilla group received chocolate, their potential outcomes would have been about the same on average as the chocolate group, and vice versa. Exchangeability allows us to use each group as a counterfactual for the other."
+#| fig-cap: >-
+#|   The average potential outcomes by observed exposure group.
+#|   Under exchangeability, the exposure groups have nothing to do with the potential outcomes.
+#|   Had the vanilla group received chocolate, their potential outcomes would have been about the same on average as the chocolate group, and vice versa.
+#|   Exchangeability allows us to use each group as a counterfactual for the other.
 #| message: false
 #| code-fold: true
 
@@ -632,7 +645,9 @@ As we see in @fig-po-confounding, our groups are no longer exchangeable; they do
 
 ```{r}
 #| label: "fig-po-confounding"
-#| fig-cap: "The average potential outcomes by observed exposure group in the presence of confounding. The groups are no longer exchangeable because the flavor assignment is no longer independent of the potential outcomes."
+#| fig-cap: >-
+#|   The average potential outcomes by observed exposure group in the presence of confounding.
+#|   The groups are no longer exchangeable because the flavor assignment is no longer independent of the potential outcomes.
 #| code-fold: true
 #| message: false
 
@@ -700,12 +715,15 @@ data_observed_exch |>
 What can we do when exchangeability is violated?
 Throughout the book, we'll devote a lot of time to this problem.
 The heart of the solution, though, is that we can sometimes still achieve exchangeability within levels of another variable.
-This is called **conditional exchangeability**: $Y(x) \perp\!\!\!\perp X \mid Z$.
+This is called **conditional exchangeability**: $Y(x) \perp \!\!\! \perp X \mid Z$.
 In this case, we need exchangeability within levels of `prefer_chocolate`.
 
 ```{r}
 #| label: fig-po-cond-exch
-#| fig-cap: "The average potential outcomes by observed exposure group in the presence of confounding. We can still achieve *conditional* exchangeability within levels of the confounder. Here, we also start to see the limits of our sample size, as the potential outcomes, which would be valid in higher numbers, start to fail."
+#| fig-cap: >-
+#|   The average potential outcomes by observed exposure group in the presence of confounding.
+#|   We can still achieve *conditional* exchangeability within levels of the confounder.
+#|   Here, we also start to see the limits of our sample size, as the potential outcomes, which would be valid in higher numbers, start to fail.
 #| code-fold: true
 #| message: false
 
@@ -884,7 +902,10 @@ For those with a vanilla allergy, `y_vanilla` is not defined, as in @fig-po-pos.
 
 ```{r}
 #| label: "fig-po-pos"
-#| fig-cap: "Potential outcomes in the presence of a structural positivity violation. When potential outcomes can't occur, they are not defined. Those who have an allergy to vanilla do not have a counterpart `y(vanilla)`."
+#| fig-cap: >-
+#|   Potential outcomes in the presence of a structural positivity violation.
+#|   When potential outcomes can't occur, they are not defined.
+#|   Those who have an allergy to vanilla do not have a counterpart `y(vanilla)`.
 #| code-fold: true
 #| warning: false
 
@@ -1094,7 +1115,11 @@ We just want `y(chocolate, spoiled = FALSE)`.
 
 ```{r}
 #| label: "fig-po-cons"
-#| fig-cap: "Potential outcomes under a consistency violation. Consistency allows us to treat the observed data as the factual outcome. Here, we're treating the chocolate group as representative of `y(chocolate)`, but this isn't true. The data represent a mixture of `y(chocolate, spoiled = FALSE)` and `y(chocolate, spoiled = TRUE)`, different potential outcomes."
+#| fig-cap: >-
+#|   Potential outcomes under a consistency violation.
+#|   Consistency allows us to treat the observed data as the factual outcome.
+#|   Here, we're treating the chocolate group as representative of `y(chocolate)`, but this isn't true.
+#|   The data represent a mixture of `y(chocolate, spoiled = FALSE)` and `y(chocolate, spoiled = TRUE)`, different potential outcomes.
 #| code-fold: true
 
 plot_data <- data_observed_poorly_defined |>
@@ -1309,7 +1334,9 @@ Now we're back to the right answer because we've correctly separated the potenti
 
 ```{r}
 #| label: "fig-po-const-defined"
-#| fig-cap: "Potential outcomes under a consistency violation. Now we've correctly linked the observed data to their underlying potential outcome, making them consistent."
+#| fig-cap: >-
+#|   Potential outcomes under a consistency violation.
+#|   Now we've correctly linked the observed data to their underlying potential outcome, making them consistent.
 #| code-fold: true
 
 plot_data <- data_observed_poorly_defined |>
@@ -1461,7 +1488,9 @@ The averages we calculated don't seem to be estimating any of these combinations
 
 ```{r}
 #| label: "fig-const-interf"
-#| fig-cap: "Potential outcomes under a consistency violation. This time, the vanilla group's `y(vanilla)` and the chocolate group's `y(chocolate)` are not correct: they are a mixture of effects due to interference by the partner's flavor."
+#| fig-cap: >-
+#|   Potential outcomes under a consistency violation.
+#|   This time, the vanilla group's `y(vanilla)` and the chocolate group's `y(chocolate)` are not correct: they are a mixture of effects due to interference by the partner's flavor.
 #| code-fold: true
 
 plot_data <- data_observed_interf |>

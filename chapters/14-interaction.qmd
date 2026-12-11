@@ -16,7 +16,7 @@ status("wip")
 library(ggdag)
 ```
 
-As discussed in @sec-estimands, causal estimands such as the ATE, ATT, and ATC are all defined as expectations of the same unit-level contrast, $(Y(1)-Y(0))$, but taken over different covariate distributions.
+As discussed in @sec-estimands, causal estimands such as the ATE, ATT, and ATC are all defined as expectations of the same unit-level contrast, $(Y(1) - Y(0))$, but taken over different covariate distributions.
 This distinction becomes meaningful only when the individual treatment effect varies across units.
 
 ::: {.callout-tip}
@@ -24,21 +24,20 @@ Note here we denote $\mathbf{Z}$ in bold.
 This is to indicate that this represents several covariates (in practice, all of the confounders), rather than a single variable
 :::
 
-As defined in @sec-po, $Y(1)$ and $Y(0)$ denote potential outcomes under exposure $(X=1)$ and control $(X=0)$.
+As defined in @sec-po, $Y(1)$ and $Y(0)$ denote potential outcomes under exposure $(X = 1)$ and control $(X = 0)$.
 $\mathbf{Z}$ is a vector of pre-treatment covariates.
 The individual treatment effect can be written as
 
 $$
-\tau(Z)=Y(1)-Y(0).
+  \tau(Z) = Y(1) - Y(0).
 $$
 
 Heterogeneous treatment effects arise when $\tau(Z)$ is not constant in $Z$.
 In that case, we see the various estimands defined in @sec-estimands, for example
 
 $$
-\text{ATE}=E[\tau(Z)], \quad
-\text{ATT}=E[\tau(Z)\mid X=1], \quad
-\text{ATC}=E[\tau(Z)\mid X=0].
+  \text{ATE} = E[\tau(Z)], \quad \text{ATT} = E[\tau(Z) \mid X = 1],
+  \quad \text{ATC} = E[\tau(Z) \mid X = 0].
 $$
 
 The above are different averages of the same function $\tau(Z)$.
@@ -52,12 +51,12 @@ Suppose we fit a simple regression model to understand the relationship between 
 In other words, we model the conditional mean of the observed outcome $Y$ as a function of treatment $X$ and confounders $\mathbf{Z}$.
 
 $$
-E[Y\mid X,Z]=\beta_0+\beta_1X+\boldsymbol\beta^\top \textbf{Z}
+  E[Y \mid X,Z] = \beta_0 + \beta_1X + \boldsymbol\beta^\top \textbf{Z}
 $$
 Under this specification,
 
 $$
-E[Y\mid X=1,\mathbf{Z}]-E[Y\mid X=0,\mathbf{Z}]=\beta_1.
+  E[Y \mid X = 1,\mathbf{Z}] - E[Y \mid X = 0,\mathbf{Z}] = \beta_1.
 $$
 
 This means the treatment effect is assumed to be the same for every unit, regardless of covariate values.
@@ -69,19 +68,21 @@ To allow for this possibility, suppose one variable in the confounder set $\math
 We can include an interaction between treatment and that covariate:
 
 $$
-E[Y \mid X,\mathbf{Z}] =
-\beta_0 + \beta_1 X + \beta_2 Z_1 + \beta_3(X \times Z_1) + \boldsymbol{\beta}_4^{\top}\mathbf{W},
+  E[Y \mid X,\mathbf{Z}] = \beta_0 + \beta_1 X + \beta_2 Z_1
+                           + \beta_3(X \times Z_1)
+                           + \boldsymbol{\beta}_4^{\top}\mathbf{W},
 $$
 
 where $\mathbf{W}$ contains the remaining covariates in $\mathbf{Z}$ excluding $Z_1$.
 Then the conditional treatment effect becomes
 
 $$
-\tau(Z_1)= E[Y \mid X=1,\mathbf{Z}] - E[Y \mid X=0,\mathbf{Z}] =\beta_1 + \beta_3 Z_1.
+  \tau(Z_1) = E[Y \mid X = 1,\mathbf{Z}]
+              - E[Y \mid X = 0,\mathbf{Z}] = \beta_1 + \beta_3 Z_1.
 $$
 
 Now the treatment effect depends on $Z_1$.
-If $\beta_3=0$, the treatment effect is constant, otherwise the treatment effect changes across values of $Z_1$.
+If $\beta_3 = 0$, the treatment effect is constant, otherwise the treatment effect changes across values of $Z_1$.
 
 This is one way regression models represent heterogeneous treatment effects.
 The interaction term formalizes the claim that the effect of treatment differs across levels of a covariate.
@@ -96,21 +97,21 @@ G-computation makes the link between conditional effects and marginal estimands 
 After fitting an outcome model, we generate two predictions for each unit:
 
 $$
-\hat Y_i(1)=\widehat{E}[Y\mid X=1,Z_i], \quad
-\hat Y_i(0)=\widehat{E}[Y\mid X=0,Z_i].
+  \hat Y_i(1) = \widehat{E}[Y\mid X=1,Z_i],
+  \quad \hat Y_i(0) = \widehat{E}[Y\mid X=0,Z_i].
 $$
 
 This gives a unit-level estimated treatment effect:
 
 $$
-\hat\tau_i=\hat Y_i(1)-\hat Y_i(0).
+  \hat\tau_i = \hat Y_i(1) - \hat Y_i(0).
 $$
 
 When interactions are present, $\hat\tau_i$ varies across units because it depends on $Z_i$.
 The ATE is then
 
 $$
-\widehat{\text{ATE}}=\frac{1}{n}\sum_{i=1}^n \hat\tau_i.
+  \widehat{\text{ATE}} = \frac{1}{n}\sum_{i=1}^n \hat\tau_i.
 $$
 The ATT and ATC are obtained by averaging over treated or untreated subsets instead.
 Let's return to the example from @sec-gcomp-target.
@@ -167,7 +168,7 @@ Because g-computation focuses on modeling the *outcome* we must specify every in
 ## Heterogeneity in IPW
 
 Inverse probability weighting targets the same estimands through a different mechanism.
-Rather than modeling $E[Y\mid X,\mathbf{Z}]$ directly, IPW reweights the data so treatment assignment is independent of $Z$.
+Rather than modeling $E[Y \mid X,\mathbf{Z}]$ directly, IPW reweights the data so treatment assignment is independent of $Z$.
 
 Unlike g-computation, IPW does not require us to specify an explicit regression model for the outcome surface.
 The weighting scheme determines which covariate distribution is used to average those heterogeneous unit-level effects.
@@ -244,7 +245,7 @@ These terms are often used interchangeably, but they answer different causal que
 In our notation, this is the question:
 
 $$
-E[Y(1)-Y(0)\mid Z=z_1] \neq E[Y(1)-Y(0)\mid Z=z_0].
+  E[Y(1) - Y(0) \mid Z = z_1] \neq E[Y(1) - Y(0) \mid Z = z_0].
 $$
 
 Here, $Z$ is used to define subgroups.
@@ -259,7 +260,7 @@ Instead of asking whether the effect of $X$ varies across strata of $Z$, it asks
 Formally, causal interaction compares counterfactual contrasts such as
 
 $$
-E[Y(x_1,z_1)-Y(x_0,z_1)] \neq E[Y(x_1,z_0)-Y(x_0,z_0)].
+  E[Y(x_1,z_1) - Y(x_0,z_1)] \neq E[Y(x_1,z_0) - Y(x_0,z_0)].
 $$
 
 This may look similar to effect modification, but the interpretation is different.
@@ -287,7 +288,9 @@ The standard approach is to draw a conventional DAG without explicitly represent
 
 ```{r}
 #| label: fig-dag-conventional
-#| fig-cap: "A conventional DAG showing X, Q, and Y without explicitly representing interaction. The interaction, if present, is implicit in the functional form of the relationship."
+#| fig-cap: >-
+#|   A conventional DAG showing X, Q, and Y without explicitly representing interaction.
+#|   The interaction, if present, is implicit in the functional form of the relationship.
 #| fig-width: 5
 #| fig-height: 4
 
@@ -325,7 +328,9 @@ The interaction, if present, would be implicit in the functional form of how X a
 
 ```{r}
 #| label: fig-dag-explicit-interaction
-#| fig-cap: "A DAG with an explicit interaction node XxQ, following the approach proposed by @Attia2022. This makes the interaction explicit in the causal structure."
+#| fig-cap: >-
+#|   A DAG with an explicit interaction node XxQ, following the approach proposed by @Attia2022.
+#|   This makes the interaction explicit in the causal structure.
 #| fig-width: 5
 #| fig-height: 4
 
@@ -367,7 +372,9 @@ The DAG maintains conventional DAG conventions and can be drawn using standard D
 
 ```{r}
 #| label: fig-dag-idag
-#| fig-cap: "An interaction DAG (IDAG) following @Nilsson2021, where the outcome node Y is replaced with a node representing the causal effect. This requires a separate DAG for interactions."
+#| fig-cap: >-
+#|   An interaction DAG (IDAG) following @Nilsson2021, where the outcome node Y is replaced with a node representing the causal effect.
+#|   This requires a separate DAG for interactions.
 #| fig-width: 5
 #| fig-height: 4
 

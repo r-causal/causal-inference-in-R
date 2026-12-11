@@ -31,7 +31,9 @@ We have confounding by a **single binary confounder**.
 #| label: fig-satisfaction-dag1
 #| code-fold: true
 #| warning: false
-#| fig-cap: "A causal diagram of the relationship between frequency of software updates and customer satisfaction. Frequency of updates does not cause customer satisfaction, and the relationship is confounded by their mutual cause, customer type."
+#| fig-cap: >-
+#|   A causal diagram of the relationship between frequency of software updates and customer satisfaction.
+#|   Frequency of updates does not cause customer satisfaction, and the relationship is confounded by their mutual cause, customer type.
 
 library(ggdag)
 
@@ -183,7 +185,10 @@ Some customers overlap well with the company's business hours, while some don't;
 #| label: fig-satisfaction-dag2
 #| code-fold: true
 #| warning: false
-#| fig-cap: "A causal diagram of the relationship between frequency of software updates and customer satisfaction. The frequency of updates does not cause customer satisfaction, and the relationship is confounded by their mutual causes, customer type, and business hours. The effect of business hours on customer satisfaction is entirely mediated by availability of customer service."
+#| fig-cap: >-
+#|   A causal diagram of the relationship between frequency of software updates and customer satisfaction.
+#|   The frequency of updates does not cause customer satisfaction, and the relationship is confounded by their mutual causes, customer type, and business hours.
+#|   The effect of business hours on customer satisfaction is entirely mediated by availability of customer service.
 
 dag2 <- dagify(
   satisfaction ~ customer_service + customer_type,
@@ -311,7 +316,9 @@ Instead of the binary confounders, let's say we have one continuous confounder: 
 #| label: fig-satisfaction-dag3
 #| code-fold: true
 #| warning: false
-#| fig-cap: "A causal diagram of the relationship between frequency of software updates and customer satisfaction. Frequency of updates does not cause customer satisfaction, and the relationship is confounded by their mutual cause, number of users per customer."
+#| fig-cap: >-
+#|   A causal diagram of the relationship between frequency of software updates and customer satisfaction.
+#|   Frequency of updates does not cause customer satisfaction, and the relationship is confounded by their mutual cause, number of users per customer.
 
 coords3 <- list(
   x = c(num_users = 1, updates = 2, satisfaction = 3),
@@ -396,7 +403,6 @@ satisfaction3_strat |>
 As opposed to binary and categorical confounders, grouping by bins for continuous confounders does not completely account for the variable; the coarser the bins, the more residual confounding there will be, and the finer the bins, the closer we'll get to the continuous version (but the fewer values we'll have per bin, see @tip-bins).
 
 ::: {#tip-bins .callout-tip}
-
 ## What would happen if we change the number of bins?
 
 Let's see what happens if we increase the number of bins.
@@ -476,8 +482,6 @@ This is a stochastic violation; it has to do with our sample size, `r scales::co
 By chance, we ended up with at least one of the 30 bins without anyone in one of the exposure groups, making our causal effect inestimable.
 This non-parametric method, while flexible, has limitations due to the sample size.
 Parametric models are useful because they allow us to extrapolate under certain assumptions, which makes them more efficient (assuming our assumptions are true, let's learn more in @sec-parametric).
-
-
 :::
 
 The approach we've been using with `group_by()` and `summarize()` is often called **stratification**.
@@ -527,7 +531,6 @@ We need the correct functional form for both the exposure and the confounders.
 Modeling this well requires an understanding of the nature of the relationship between these variables and the outcome.
 
 ::: {#tip-functional-form .callout-warning}
-
 ## Functional form in parametric models
 
 In the text we simulated the relationship between the outcome and the confounders to be linear, that is, it exactly met the assumptions underlying `lm()`, so we got the right answer when we fit our parameteric model.
@@ -568,7 +571,6 @@ lm(
   select(estimate, starts_with("conf"))
 ```
 
-
 Our estimates are far from the truth (which should be zero); the truth is not even contained in the confidence interval.
 What went wrong?
 Our parametric model assumed that the functional form of the relationship between the number of users and satisfaction was linear, but we generated it non-linearly.
@@ -599,6 +601,7 @@ lm(
   filter(term == "update_frequencydaily") |>
   select(estimate, starts_with("conf"))
 ```
+
 We can also use our original non-parametric method; if we stratify this into 20 bins, we also get a less biased estimate (i.e., it is very close to the true value, 0).
 
 ```{r}
@@ -618,8 +621,6 @@ satisfaction4_strat |>
   ) |>
   summarise(estimate = mean(daily - weekly))
 ```
-
-
 :::
 
 We'll also later explore ways to use data-adaptive methods like machine learning to reduce this assumption (@sec-causal-ml).
@@ -738,7 +739,13 @@ It has been shown mathematically that using propensity scores like this to adjus
 #| code-fold: true
 #| message: false
 #| warning: false
-#| fig-cap: "Three ways to estimate a causal effect in a randomized setting. The first effect is unadjusted. The second is an adjusted linear model (direct adjustment). The third is an inverse-probability weighted linear model. All three models give us an unbiased answer, but the two adjustment approaches give us more precise answers. Their standard errors are smaller, and, thus, their confidence intervals are narrower."
+#| fig-cap: >-
+#|   Three ways to estimate a causal effect in a randomized setting.
+#|   The first effect is unadjusted.
+#|   The second is an adjusted linear model (direct adjustment).
+#|   The third is an inverse-probability weighted linear model.
+#|   All three models give us an unbiased answer, but the two adjustment approaches give us more precise answers.
+#|   Their standard errors are smaller, and, thus, their confidence intervals are narrower.
 
 satisfaction_randomized <- tibble(
   # Free (0) or Premium (1)

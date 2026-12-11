@@ -90,7 +90,13 @@ In a causal model, however, it means that, after weighting, there is no way to d
 
 ```{r}
 #| label: fig-roc-ps-weighted
-#| fig-cap: "A weighted and unweighted. ROC curve for the propensity score model. The observed curve is above the 45-degree line, indicating that the model has some discrimination. The AUC is 0.65, indicating that we've picked up enough signal from the confounders to use for adjustment, but not so much that we have extreme positivity issues. Once we've weighted the curve, it traces the 45-degree line, indicating that, after weighting, the discrimination is no better than random. The weighted AUC is 0.50, exactly as good as random."
+#| fig-cap: >-
+#|   A weighted and unweighted.
+#|   ROC curve for the propensity score model.
+#|   The observed curve is above the 45-degree line, indicating that the model has some discrimination.
+#|   The AUC is 0.65, indicating that we've picked up enough signal from the confounders to use for adjustment, but not so much that we have extreme positivity issues.
+#|   Once we've weighted the curve, it traces the 45-degree line, indicating that, after weighting, the discrimination is no better than random.
+#|   The weighted AUC is 0.50, exactly as good as random.
 
 seven_dwarfs_9_with_wt |>
   check_model_roc_curve(
@@ -121,7 +127,7 @@ When using propensity score weights, the ESS represents the approximate number o
 The formula for ESS is:
 
 $$
-ESS = \frac{(\sum_{i=1}^{n} w_i)^2}{\sum_{i=1}^{n} w_i^2}
+  ESS = \frac{(\sum_{i=1}^{n} w_i)^2}{\sum_{i=1}^{n} w_i^2}
 $$
 
 where $w_i$ represents the weight for observation $i$.
@@ -161,7 +167,10 @@ We can see that clearly in the distribution of the weights:
 
 ```{r}
 #| label: fig-ate-weights-grouped
-#| fig-cap: "Distribution of ATE weights stratified by exposure group. The days with Extra Magic Morning have a wider distribution of weights, indicating greater variation, which in turn leads to a lower effective sample size. The x-axis is on the log-10 scale to better visualize the distribution."
+#| fig-cap: >-
+#|   Distribution of ATE weights stratified by exposure group.
+#|   The days with Extra Magic Morning have a wider distribution of weights, indicating greater variation, which in turn leads to a lower effective sample size.
+#|   The x-axis is on the log-10 scale to better visualize the distribution.
 
 ggplot(
   seven_dwarfs_9_with_wt,
@@ -202,17 +211,19 @@ Let's look at a few more techniques for assessing balance that take this perspec
 
 One common way to assess balance at the variable level is the **standardized mean difference**.
 This measure helps you assess whether the average confounder value is balanced across exposure groups.
-For example, if you have some continuous confounder, $Z$, and $\bar{z}_{exposed} = \frac{\sum Z_i(X_i)}{\sum X_i}$ is the mean value of $Z$ among the exposed, $\bar{z}_{unexposed} = \frac{\sum Z_i(1-X_i)}{\sum 1-X_i}$ is the mean value of $Z$ among the unexposed, $s_{exposed}$ is the sample standard deviation of $Z$ among the exposed and $s_{unexposed}$ is the sample standard deviation of $Z$ among the unexposed, then the standardized mean difference can be expressed as follows:
+For example, if you have some continuous confounder, $Z$, and $\bar{z}_{exposed} = \frac{\sum Z_i(X_i)}{\sum X_i}$ is the mean value of $Z$ among the exposed, $\bar{z}_{unexposed} = \frac{\sum Z_i(1 - X_i)}{\sum 1 - X_i}$ is the mean value of $Z$ among the unexposed, $s_{exposed}$ is the sample standard deviation of $Z$ among the exposed and $s_{unexposed}$ is the sample standard deviation of $Z$ among the unexposed, then the standardized mean difference can be expressed as follows:
 
 $$
-d =\frac{\bar{z}_{exposed}-\bar{z}_{unexposued}}{\frac{\sqrt{s^2_{exposed}+s^2_{unexposed}}}{2}}
+  d
+  = \frac{\bar{z}_{exposed} - \bar{z}_{unexposued}}{\frac{\sqrt{s^2_{exposed} + s^2_{unexposed}}}{2}}
 $$
 
-In the case of a binary $Z$ (a confounder with just two levels), $\bar{z}$ is replaced with the sample proportion in each group (e.g., $\hat{p}_{exposed}$ or $\hat{p}_{unexposed}$ ) and $s^2=\hat{p}(1-\hat{p})$.
+In the case of a binary $Z$ (a confounder with just two levels), $\bar{z}$ is replaced with the sample proportion in each group (e.g., $\hat{p}_{exposed}$ or $\hat{p}_{unexposed}$ ) and $s^2 = \hat{p}(1 - \hat{p})$.
 In the case where $Z$ is categorical with more than two categories, $\bar{z}$ is the vector of proportions of each category level within a group, and the denominator is the multinomial covariance matrix ($S$ below), as the above can be written more generally as:
 
 $$
-d = \sqrt{(\bar{z}_{exposed} - \bar{z}_{unexposed})^TS^{-1}(\bar{z}_{exposed} - \bar{z}_{unexposed})}
+  d
+  = \sqrt{(\bar{z}_{exposed} - \bar{z}_{unexposed})^TS^{-1}(\bar{z}_{exposed} - \bar{z}_{unexposed})}
 $$
 
 Often, we calculate the standardized mean difference for each confounder in the complete, unadjusted data set and then compare it to the adjusted standardized mean difference.
@@ -540,7 +551,10 @@ Note that the KS statistic before and after weighting is not for the same points
 
 ```{r}
 #| label: fig-ks-statistic
-#| fig-cap: "eCDF showing the KS statistic before and after weighting. The red line and points mark where the maximum vertical distance occurs. The KS statistic decreases substantially after weighting, indicating improved distributional balance."
+#| fig-cap: >-
+#|   eCDF showing the KS statistic before and after weighting.
+#|   The red line and points mark where the maximum vertical distance occurs.
+#|   The KS statistic decreases substantially after weighting, indicating improved distributional balance.
 #| code-fold: true
 
 # Calculate unweighted ECDFs

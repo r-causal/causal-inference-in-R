@@ -31,7 +31,10 @@ However, most discussed how such a cause might be justified by previous research
 
 ```{r}
 #| label: "fig-word-ranking"
-#| fig-cap: "Rankings of causal strength of root words used by researchers. Root words with more Strong rankings have stronger causal implications than those with many None or Weak rankings. Data from @haber_causal_language."
+#| fig-cap: >-
+#|   Rankings of causal strength of root words used by researchers.
+#|   Root words with more Strong rankings have stronger causal implications than those with many None or Weak rankings.
+#|   Data from @haber_causal_language.
 #| fig-height: 9
 #| echo: false
 
@@ -143,7 +146,9 @@ In this (simplified) recreation of their plot from July 2020, you can see the st
 #| label: fig-ft-chart
 #| fig-width: 10
 #| fig-height: 7.5
-#| fig-cap: "2020 excess deaths vs. historical expected deaths from any cause. Data from the Financial Times."
+#| fig-cap: >-
+#|   2020 excess deaths vs. historical expected deaths from any cause.
+#|   Data from the Financial Times.
 #| echo: false
 #| message: false
 

@@ -147,7 +147,7 @@ ate
 ```
 
 It is worth pausing here to connect back to the framework from @sec-estimands.
-The estimand is the same whether we use IPW or an outcome model: $E[Y(1)−Y(0)]$, the average treatment effect.
+The estimand is the same whether we use IPW or an outcome model: $E[Y(1) − Y(0)]$, the average treatment effect.
 What differs is the estimator, the recipe we use to get there.
 When we used IPW in @sec-outcome-model, we reweighted the observed data to balance confounders across exposure groups.
 Above, with g-computation we fit the outcome model to directly estimate the potential outcomes under each exposure level and average their difference.
@@ -162,8 +162,8 @@ When `{marginaleffects}` computes uncertainty estimates for quantities like aver
 If you have a vector of coefficients $\hat{\boldsymbol{\beta}}$ with known variance-covariance matrix $\Sigma$, and you want the variance of some function $g(\hat{\boldsymbol{\beta}})$ (like a predicted probability or a marginal effect), the delta method gives you:
 
 $$
-\text{Var}\left[g(\hat{\boldsymbol{\beta}})\right] \approx \nabla
-g(\hat{\boldsymbol{\beta}})^\top \, \Sigma \, \nabla g(\hat{\boldsymbol{\beta}})
+  \text{Var}\left[ g(\hat{\boldsymbol{\beta}}) \right]
+  \approx \nabla g(\hat{\boldsymbol{\beta}})^\top \, \Sigma \, \nabla g(\hat{\boldsymbol{\beta}})
 $$
 
 where $\nabla g$ is the gradient of $g$ with respect to $\boldsymbol{\beta}$.
@@ -282,7 +282,9 @@ The exposed distribution sits a little to the right of the unexposed one, which 
 
 ```{r}
 #| label: fig-gcomp-bin-hist
-#| fig-cap: "Predicted probability of an average wait time over 60 minutes for each park date with and without Extra Magic Mornings. The risk difference, risk ratio, and odds ratio are all summaries of the gap between these two distributions."
+#| fig-cap: >-
+#|   Predicted probability of an average wait time over 60 minutes for each park date with and without Extra Magic Mornings.
+#|   The risk difference, risk ratio, and odds ratio are all summaries of the gap between these two distributions.
 
 probs |>
   pivot_longer(
@@ -503,7 +505,9 @@ Let's first examine the overlap.
 
 ```{r}
 #| label: fig-positivity-overlap
-#| fig-cap: "Distribution of the propensity score under poor overlap. Many observations have scores near 0 or 1, leaving little common support."
+#| fig-cap: >-
+#|   Distribution of the propensity score under poor overlap.
+#|   Many observations have scores near 0 or 1, leaving little common support.
 
 library(propensity)
 ps_model <- glm(x ~ z, data = sim_poor, family = binomial())
@@ -526,7 +530,9 @@ Now let's see what happens to the IPW weights.
 
 ```{r}
 #| label: fig-positivity-weights
-#| fig-cap: "ATE weights under poor overlap. Some weights are extremely large, which will destabilize the IPW estimate."
+#| fig-cap: >-
+#|   ATE weights under poor overlap.
+#|   Some weights are extremely large, which will destabilize the IPW estimate.
 
 ggplot(sim_poor, aes(x = as.numeric(w_ate))) +
   geom_histogram(bins = 50) +
@@ -581,7 +587,9 @@ We can see this by plotting the fitted outcome surfaces from the two models agai
 
 ```{r}
 #| label: fig-positivity-surfaces
-#| fig-cap: "Fitted outcome surfaces from the correctly specified (cubic) and misspecified (linear) outcome models, overlaid on the observed data. In the tails where overlap is poor, the linear model extrapolates the wrong surface."
+#| fig-cap: >-
+#|   Fitted outcome surfaces from the correctly specified (cubic) and misspecified (linear) outcome models, overlaid on the observed data.
+#|   In the tails where overlap is poor, the linear model extrapolates the wrong surface.
 #| code-fold: true
 
 z_seq <- tibble(z = seq(min(sim_poor$z), max(sim_poor$z), length.out = 200))

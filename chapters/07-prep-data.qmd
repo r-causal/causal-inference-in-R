@@ -105,9 +105,7 @@ For example's sake, though, we'll keep it simple.
 #| message: false
 #| warning: false
 #| fig-cap: >
-#|   Proposed DAG for the relationship between Extra Magic Hours
-#|   in the morning at a particular park and the average posted wait
-#|   time between 9 AM and 10 AM.
+#|   Proposed DAG for the relationship between Extra Magic Hours in the morning at a particular park and the average posted wait time between 9 AM and 10 AM.
 #|   Here, we believe 1) Extra Magic Hours impacts average wait time and 2) both Extra Magic Hours and average wait time are determined by the time the park closes, historic high temperatures, and ticket season.
 
 library(ggdag)
@@ -370,7 +368,11 @@ There were many more regular ticket days in the summer and more peak ticket days
 
 ```{r}
 #| label: fig-ticket-season
-#| fig-cap: "Ticket season by month. The proportion of days of each ticket prices varies across the year. There were many more regular ticket days in the summer and more peak ticket days in March, May, and December. Additionally, there were no peak tickets in August or September or value tickets in June, July, or December."
+#| fig-cap: >-
+#|   Ticket season by month.
+#|   The proportion of days of each ticket prices varies across the year.
+#|   There were many more regular ticket days in the summer and more peak ticket days in March, May, and December.
+#|   Additionally, there were no peak tickets in August or September or value tickets in June, July, or December.
 
 ticket_season_by_month |>
   ggplot(aes(month, n, fill = park_ticket_season)) +
@@ -395,7 +397,11 @@ Some early times don't happen in the summer, and some late times don't happen in
 
 ```{r}
 #| label: fig-close-time
-#| fig-cap: "Close time for the Magic Kingdom park by month. The close time varies across the year. Earlier close times occur more often in the late fall and winter. There are months where some close times don't occur in any days, such as early times in the summer and late times in the late fall."
+#| fig-cap: >-
+#|   Close time for the Magic Kingdom park by month.
+#|   The close time varies across the year.
+#|   Earlier close times occur more often in the late fall and winter.
+#|   There are months where some close times don't occur in any days, such as early times in the summer and late times in the late fall.
 
 parks_metadata |>
   count_by_month(park_close) |>
@@ -413,7 +419,9 @@ Disney World is in Florida, so it never gets particularly cold, but it gets hot 
 
 ```{r}
 #| label: fig-high-temp
-#| fig-cap: "Historic high temperature in farenheit for Walt Disney World by month. Being in a warm climate, the park never gets particularly cold, but the temperature does vary quite a bit throughout the year, with very hot summers."
+#| fig-cap: >-
+#|   Historic high temperature in farenheit for Walt Disney World by month.
+#|   Being in a warm climate, the park never gets particularly cold, but the temperature does vary quite a bit throughout the year, with very hot summers.
 
 parks_metadata |>
   mutate(
@@ -483,9 +491,8 @@ Days with Extra Magic Mornings were also slightly cooler, but not by much.
 
 ```{r}
 #| label: tbl-unweighted-gtsummary
-#| tbl-cap: A descriptive table of Extra Magic Morning in the touringplans
-#|   dataset. This table shows the distributions of these variables in the
-#|   observed population.
+#| tbl-cap: A descriptive table of Extra Magic Morning in the touringplans dataset.
+#|   This table shows the distributions of these variables in the observed population.
 
 library(gtsummary)
 library(labelled)
@@ -588,7 +595,9 @@ Both exposure levels span the majority of the covariate space, but none of the d
 
 ```{r}
 #| label: fig-close
-#| fig-cap: "Distribution of Magic Kingdom park closing time by whether the date had Extra Magic Hours in the morning. Some close times did not have days with Extra Magic Hours, a potential positivity violation."
+#| fig-cap: >-
+#|   Distribution of Magic Kingdom park closing time by whether the date had Extra Magic Hours in the morning.
+#|   Some close times did not have days with Extra Magic Hours, a potential positivity violation.
 
 ggplot(
   seven_dwarfs_9,
@@ -630,7 +639,9 @@ Examining @fig-temp, very few days in the exposed group have maximum temperature
 
 ```{r}
 #| label: fig-temp
-#| fig-cap: "Distribution of historic  high temperature at Magic Kingdom by whether the date had Extra Magic Hours in the morning. Only 1 day with Extra Magic Hours had an historic high temperature of less than 60 degress Fahrenheit."
+#| fig-cap: >-
+#|   Distribution of historic high temperature at Magic Kingdom by whether the date had Extra Magic Hours in the morning.
+#|   Only 1 day with Extra Magic Hours had an historic high temperature of less than 60 degress Fahrenheit.
 
 library(halfmoon)
 ggplot(
@@ -664,7 +675,9 @@ Examining @fig-ticket, we do not see any positivity violations.
 
 ```{r}
 #| label: fig-ticket
-#| fig-cap: "Distribution of ticket season by whether the date had Extra Magic Hours in the morning. As days with and without Extra Magic Hours happen across all three levels, there don't appear to be positivity violations."
+#| fig-cap: >-
+#|   Distribution of ticket season by whether the date had Extra Magic Hours in the morning.
+#|   As days with and without Extra Magic Hours happen across all three levels, there don't appear to be positivity violations.
 
 ggplot(
   seven_dwarfs_9,
@@ -755,7 +768,9 @@ We also have nine combinations that were never exposed.
 
 ```{r}
 #| label: tbl-positivity-check
-#| tbl-cap: "Among binned combinations of confounders, 10 were either always exposed or never exposed. These represent potential positivity violations."
+#| tbl-cap: >-
+#|   Among binned combinations of confounders, 10 were either always exposed or never exposed.
+#|   These represent potential positivity violations.
 #| code-fold: true
 
 library(gt)

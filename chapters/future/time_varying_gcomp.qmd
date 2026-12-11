@@ -31,10 +31,8 @@ Below is a proposed DAG to answer this causal question.
 #| message: false
 #| warning: false
 #| fig-cap: >
-#|   Time-ordered DAG representing the effect of setting the 8am posted wait
-#|   to a fixed value on the actual wait at 10am. Baseline covariates influence
-#|   each wait time; the posted wait at 8am influences the posted wait at 9am,
-#|   and both influence the actual wait at 10am.
+#|   Time-ordered DAG representing the effect of setting the 8am posted wait to a fixed value on the actual wait at 10am.
+#|   Baseline covariates influence each wait time; the posted wait at 8am influences the posted wait at 9am, and both influence the actual wait at 10am.
 
 library(ggdag)
 library(ggokabeito)
