@@ -1,0 +1,10 @@
+# Findings that are intentional. One entry per line:
+#
+#   rule-glob  path-glob  [text that must appear on the flagged line]
+#
+# The path is relative to the book root; a bare file name also matches.
+
+# chapter 1 plays on "casual" and "causal" on purpose
+prose-casual chapters/01-casual-to-causal.qmd From casual to causal
+prose-casual chapters/01-casual-to-causal.qmd ## Casual inference
+prose-casual chapters/*.qmd *casual* inference

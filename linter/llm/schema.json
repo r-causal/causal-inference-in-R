@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "properties": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "integer",
+            "description": "Line number of the problem, as printed at the start of the line."
+          },
+          "rule": {
+            "type": "string",
+            "enum": [
+              "llm-caption-thorough",
+              "llm-bold-definition",
+              "llm-italic-emphasis",
+              "llm-exposure-outcome",
+              "llm-crossref",
+              "llm-math-code-format",
+              "llm-po-notation",
+              "llm-emm-dag-time-labels"
+            ]
+          },
+          "quote": {
+            "type": "string",
+            "description": "A short exact quote (at most 12 words) copied from that line."
+          },
+          "message": {
+            "type": "string",
+            "description": "One sentence saying what is wrong."
+          },
+          "suggestion": {
+            "type": "string",
+            "description": "A concrete replacement or fix; empty if none."
+          },
+          "confidence": {
+            "type": "string",
+            "enum": ["high", "medium", "low"]
+          }
+        },
+        "required": ["line", "rule", "quote", "message", "suggestion", "confidence"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["findings"],
+  "additionalProperties": false
+}

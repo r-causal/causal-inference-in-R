@@ -1,0 +1,147 @@
+# Fixture with one violation per marked line {#sec-fixture}
+
+<!-- Each `expect: rule` marks a finding on its own line; `expect+N: rule` -->
+<!-- marks a finding N lines below the marker. -->
+
+## Prose
+
+This is a casual question. <!-- expect: prose-casual -->
+We store it in a dataframe. <!-- expect: prose-data-frame -->
+The dataset has ten rows. <!-- expect: prose-data-set -->
+Some Datasets are large, and a data-set can be small. <!-- expect: prose-data-set, prose-data-set -->
+These observations are up-weighted and those are down weighted. <!-- expect: prose-weighting-compound, prose-weighting-compound -->
+The exposure is multi-valued. <!-- expect: prose-multivalued -->
+The park opens at 9am and closes at 10 pm. <!-- expect: prose-time-format, prose-time-format -->
+It is busiest at 11AM. <!-- expect: prose-time-format -->
+We study extra magic hours and Extra magic Mornings. <!-- expect: prose-emh-case, prose-emh-case -->
+As we discussed in the previous chapter, confounding matters. <!-- expect: prose-prior-reference, prose-prior-reference -->
+We'll discuss this more in a later chapter. <!-- expect: prose-prior-reference -->
+See Chapter 4 for the details. <!-- expect: prose-prior-reference -->
+A **confounder** is a common cause.
+Adjust for each **confounder** you find. <!-- expect: prose-bold-repeat -->
+The potential outcome $Y^{a=1}$ is unobserved, as is $Y^0$. <!-- expect: math-po-notation, math-po-notation -->
+
+## Packages
+
+We fit models with ggdag before introducing it. <!-- expect: quarto-pkg-first-mention -->
+Later we format `{ggdag}` again. <!-- expect: quarto-pkg-repeat-format -->
+The `{halfmoon}` package is introduced properly.
+Then `{halfmoon}` is formatted a second time. <!-- expect: quarto-pkg-repeat-format -->
+The survey package is an ordinary word unless we call it a package. <!-- expect: quarto-pkg-first-mention -->
+
+## Tables and figures
+
+![](images/plot.png) <!-- expect: quarto-fig-caption -->
+
+<!-- expect+2: quarto-tbl-caption -->
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+## Code
+
+```{r}
+library(tidyverse)
+df <- data.frame(x = 1) # expect: r-tibble
+df %>% # expect: r-pipe
+  summarise(x = mean(x)) # expect: r-summarize
+df |> summarise_all(mean) # expect: r-summarize
+df |> mutate(y = ifelse(x > 0, 1, 0)) # expect: r-if-else
+df |> sample_n(1) # expect: r-slice-sample
+df |> dplyr::sample_frac(0.5) # expect: r-slice-sample
+df |>
+  mutate(
+    z = case_when(
+      x > 1 ~ "high",
+      TRUE ~ "low" # expect: r-case-when-default
+    )
+  )
+exposed <- 1
+if (exposed) { # expect: r-explicit-test
+  1
+}
+if (!exposed) 0 # expect: r-explicit-test
+## two hashes # expect: r-comment-hashes
+# Capitalized comment text, expect: r-comment-case
+df |> summarize(x = mean(x), .by = g) # expect: r-by-single
+df |> mutate(x = mean(x), .by = c(g)) # expect: r-by-single
+df |>
+  group_by(a, b) |>
+  summarize(x = mean(x)) |>
+  ungroup() # expect: r-ungroup-multi
+df %>% group_by(a, b) %>% mutate(x = 1) %>% ungroup() # expect: r-pipe, r-pipe, r-pipe, r-ungroup-multi
+fit <- lm(y ~ x, data = df)
+augment(fit, newdata = df) # expect: r-augment-newdata
+fit |> augment(newdata = df) # expect: r-augment-newdata
+lm(y ~ x, data = df) |>
+  augment(newdata = df) # expect: r-augment-newdata
+df |> lm(y ~ x, data = _) |> broom::augment(newdata = df) # expect: r-augment-newdata
+```
+
+<!-- expect+2: quarto-tbl-caption -->
+
+```{r}
+knitr::kable(df) # expect: r-gt-table
+```
+
+<!-- expect+3: quarto-echo-false -->
+
+```{r}
+#| echo: false
+x <- 1 + 1
+```
+
+<!-- expect+2: quarto-echo-false -->
+
+```{r, echo=FALSE}
+x <- 2
+```
+
+<!-- expect+2: quarto-fig-caption -->
+
+```{r}
+#| label: fig-no-caption
+ggplot(df, aes(x, y)) + geom_point()
+```
+
+<!-- expect+2: quarto-fig-caption -->
+
+```{r}
+ggplot(df, aes(x, y)) +
+  geom_point()
+```
+
+<!-- expect+2: quarto-fig-caption -->
+
+```{r}
+p <- ggplot(df, aes(x, y)) + geom_point()
+p
+```
+
+<!-- expect+2: quarto-tbl-caption -->
+
+```{r}
+#| label: tbl-no-caption
+gt(df)
+```
+
+<!-- expect+2: quarto-tbl-caption -->
+
+```{r}
+df |> gt()
+```
+
+<!-- expect+4: quarto-caption-short -->
+
+```{r}
+#| label: fig-short
+#| fig-cap: "A DAG."
+ggdag(dag)
+```
+
+<!-- expect+2: r-parse-error -->
+
+```{r}
+this is not ) valid R
+```

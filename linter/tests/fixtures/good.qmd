@@ -1,0 +1,124 @@
+# Fixture that follows the style guide {#sec-good}
+
+```{r}
+#| echo: false
+status("polishing")
+```
+
+## Prose
+
+Causal inference starts from a causal question.
+We store the data set in a data frame, and we end up weighting some rows.
+Upweighting and downweighting are both written as one word, as is multivalued.
+The park opens at 9 AM and closes at 10:30 PM on Extra Magic Hours days.
+Extra Magic Mornings and an Extra Magic Evening are both capitalized.
+As we saw in @sec-fixture, a **confounder** is a common cause.
+The potential outcomes are $Y(1)$ and $Y(0)$, and the fit has $R^2 = 0.4$.
+Code such as `data.frame()`, `ifelse()`, and `x %>% f()` in backticks is not checked, nor is `9am`.
+A link to <https://example.com/dataset/9am> is not checked either.
+
+## Packages
+
+The `{ggdag}` package draws DAGs, and ggdag works with `{ggplot2}`.
+We call `ggdag::ggdag()` and `ggplot2::ggplot()` throughout.
+You can also link it as [{`broom`}](https://broom.tidymodels.org/); later, broom is plain.
+A survey of the literature is a propensity for reading, here and elsewhere.
+
+## Tables and figures
+
+![A scatterplot of exposure against outcome, with one point per park day.](images/plot.png){#fig-image}
+
+| Estimand | Population |
+|----------|------------|
+| ATE      | Everyone   |
+
+: The target population of the average treatment effect. {#tbl-estimands}
+
+```r
+df <- data.frame(x = 1) |> this is display only and not parsed
+```
+
+## Code
+
+```{r}
+#| label: setup-good
+library(tidyverse)
+library(broom)
+df <- tibble(x = 1, g = "a", h = "b")
+is_exposed <- TRUE
+exposed <- 1
+# a lowercase comment about R and Extra Magic Hours
+# TODO: all caps are fine
+#' roxygen comments are fine
+if (exposed == 1) {
+  1
+}
+if (is_exposed) 1
+df |>
+  group_by(g) |>
+  summarize(x = mean(x))
+df |>
+  group_by(g) |>
+  mutate(x = mean(x)) |>
+  ungroup()
+df |> summarize(x = mean(x), .by = c(g, h))
+df |>
+  group_by(g, h) |>
+  summarize(x = mean(x), .groups = "drop")
+df |>
+  mutate(
+    z = case_when(x > 1 ~ "high", .default = "low"),
+    w = if_else(x > 0, 1, 0)
+  ) |>
+  slice_sample(n = 1)
+fit <- lm(x ~ g, data = df)
+clones <- df |> mutate(g = "b")
+fit |> augment(data = df)
+fit |> augment(newdata = clones)
+p <- ggplot(df, aes(x, g)) + geom_point()
+plot_it <- function(data) {
+  ggplot(data, aes(x, g)) + geom_point()
+}
+```
+
+```{r}
+#| label: fig-good
+#| fig-cap: >
+#|   A scatterplot of the exposure against the outcome. Each point is a
+#|   park day, and the line is a linear fit.
+p + geom_smooth(method = "lm")
+```
+
+```{r}
+#| label: tbl-good
+#| tbl-cap: "The mean of `x` in each level of `g`, with one row per group and the count of rows."
+df |>
+  group_by(g) |>
+  summarize(x = mean(x), n = n()) |>
+  gt()
+```
+
+```{r}
+#| echo: false
+#| code-fold: true
+hidden <- 1
+```
+
+```{r}
+#| include: false
+#| echo: false
+options(width = 60)
+x <- 2
+```
+
+```{r}
+#| eval: false
+ggplot(df, aes(x, g)) + geom_point()
+```
+
+```{r}
+#| echo: false
+#| fig-cap: "A diagram of the study design, showing when the exposure and the outcome are measured."
+#| label: fig-diagram
+knitr::include_graphics("images/diagram.png")
+```

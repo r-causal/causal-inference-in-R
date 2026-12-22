@@ -1,0 +1,60 @@
+# Configuration for the style checker. Everything here is a list the rules
+# consult; edit it instead of the code when a rule needs a new exception.
+
+[comments]
+# Capitalized words that may start a code comment.
+proper_nouns = [
+  "R", "I", "Extra", "Magic", "Disney", "Seven", "Dwarfs", "Mine", "Train",
+  "Bayesian", "Bayes", "Monte", "Carlo", "Poisson", "Gaussian", "Cox",
+  "Kaplan", "Kaplan-Meier", "Wald", "Bernoulli", "Simpson", "Simpson's",
+  "Anscombe", "Anscombe's", "Fisher", "Mahalanobis", "Hajek", "Horvitz",
+  "Okabe-Ito", "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+  "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+  "Sunday", "Florida", "Orlando", "COVID", "COVID-19",
+]
+
+[explicit_test]
+# `if (name)` is fine when the name reads as a logical.
+logical_name_pattern = "^(is|has|any|all|should|use|do|keep|include|verbose|quiet|interactive|na_rm|na\\.rm|\\.?drop)"
+
+[echo]
+# A chunk made only of calls to these functions may use `echo: false`.
+exempt_functions = [
+  "status", "include_graphics", "source", "library", "set.seed", "options",
+  "theme_set", "opts_chunk", "set", "update_geom_defaults",
+]
+
+[captions]
+# Calls that draw a figure or print a table when they are a chunk's output.
+figure_functions = "^(ggplot|qplot|ggdag|ggdag_.*|plot|autoplot|plot_.*|geom_.*|include_graphics|hist|curve|barplot|boxplot|vis_.*|love_plot|grid\\.draw)$"
+table_functions = "^(gt|kable|kbl|tbl_.*|as_gt|as_kable|datatable)$"
+short_caption_words = 8
+
+[packages]
+# Added to the packages found in DESCRIPTION and in library()/pkg:: calls.
+extra = [
+  "dplyr", "ggplot2", "tidyr", "purrr", "readr", "tibble", "stringr",
+  "forcats", "tidyverse", "tidymodels", "gt", "dagitty", "glue", "knitr",
+  "quarto", "cobalt", "PSweight", "pointblank", "ggplot2", "splines",
+  "survival", "boot", "estimatr", "fixest", "lme4", "geepack", "twang",
+  "CBPS", "ipw", "EValue", "sensemakr", "episensr", "pak", "renv",
+]
+# Not package names even though `{name}` appears in the text.
+not_packages = ["q", "covariate", "x", "y", "pkg"]
+# Package names that are also ordinary words. A bare mention of one of these
+# only counts when it is followed by the word "package".
+ambiguous = [
+  "propensity", "survey", "broom", "boot", "mice", "here", "survival",
+  "splines", "stats", "base", "parallel", "methods", "sandwich", "labelled",
+  "generics", "scales", "recipes", "parsnip", "tune", "workflows", "stacks",
+  "tools", "utils", "grid", "glue", "quarto", "janitor", "patchwork", "smd",
+  "emo", "ragg", "katex", "cobalt", "pak", "ipw", "datasets", "graphics",
+  "future", "renv", "knitr",
+]
+
+[panache]
+# panache lint rules to leave out of the report. `missing-chunk-labels` is
+# already off for chapters/ in chapters/panache.toml; this extends that
+# choice to the appendices and index.
+ignore = ["missing-chunk-labels"]
